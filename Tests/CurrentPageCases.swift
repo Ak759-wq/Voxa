@@ -14,6 +14,7 @@ import Foundation
         precondition(LiveInvocation.command(speech,required:true) == nil)
     }
     precondition(LiveInvocation.command("Hey, Ether! Type Hello World",required:true) == "Type Hello World")
+    precondition(LiveInvocation.command("Hey Vox A, open Settings",required:true) == "open Settings")
     precondition(LiveInvocation.command("Hey Voxa, scroll down",required:true) == "scroll down")
     precondition(ScreenTask.parse("Scroll down") == .scroll(true))
     precondition(ScreenTask.parse("Scroll up") == .scroll(false))

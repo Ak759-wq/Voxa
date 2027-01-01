@@ -6,7 +6,7 @@ import AVFoundation
 @main @MainActor struct Voxa: App {
     @StateObject private var session = Session()
     var body: some Scene {
-        Window("VOXA 0.7.0",id:"main") {
+        Window("VOXA 0.7.1",id:"main") {
             Panel(session:session)
                 .frame(minWidth:session.compact ? 448 : 640,idealWidth:session.compact ? 470 : 740,minHeight:session.compact ? 120 : 565,idealHeight:session.compact ? 124 : 780)
                 .background(FloatingStyle(compact:session.compact,session:session))

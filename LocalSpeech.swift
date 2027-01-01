@@ -102,7 +102,7 @@ private final class MicrophonePipe: @unchecked Sendable {
 
     func begin(_ language:String, meter:TurnMeter, echo:Bool, hints:[String], longPauses:Bool, liveTurn:((String)->Void)?, update:@escaping (String) -> Void,
                ended:@escaping () -> Void, failed:@escaping (String) -> Void) async throws {
-        let module = try await Self.module(language,install:false)
+        let module = try await Self.module(language,install:true)
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith:[module]) else {
             throw Issue("No compatible speech format for this microphone.")
         }

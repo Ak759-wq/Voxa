@@ -118,10 +118,12 @@ extension Panel {
         session.listening = true
         session.phase = "Connecting"
         if !session.live { session.question = "" }
-        if !session.live { session.status = useLocal ? "Starting on-device speech…" : "Allow Microphone and Speech Recognition to speak commands." }
+        session.status = useLocal ? "Preparing on-device speech. The first start may download language files…" : "Connecting to Apple Speech…"
         let gated = session.live && requireInvocation
         let handler: ((String)->Void)? = session.live && useLocal ? { transcript in
-            guard let words = LiveInvocation.command(transcript,required:gated) else { return }
+            guard let words = LiveInvocation.command(transcript,required:gated) else {
+                if !session.busy { session.status = "Heard speech. Begin the command with Hey Voxa." }; return
+            }
             receiveLive(words)
         } : nil
         var startedLocalStream = false
@@ -133,7 +135,8 @@ extension Panel {
         },ready:{ local in
             startedLocalStream = local && session.live
             session.phase = "Listening"
-            if !session.live { session.status = local ? "Listening on this Mac · Pause to finish" : "Listening with Apple Speech · Pause to finish" }
+            if session.live { session.status = gated ? "Listening · Say Hey Voxa, then your command." : "Listening for a command." }
+            else { session.status = local ? "Listening on this Mac · Pause to finish" : "Listening with Apple Speech · Pause to finish" }
         },done:{ result in
             session.listening = false
             session.phase = "Ready"
@@ -152,7 +155,7 @@ extension Panel {
                 session.endLive()
                 session.status = error.localizedDescription
             case .success(let transcript):
-                guard let words = gated ? LiveInvocation.command(transcript,required:true) : Optional(transcript) else { return }
+                guard let words = gated ? LiveInvocation.command(transcript,required:true) : Optional(transcript) else { session.status = "Heard speech. Begin the command with Hey Voxa."; return }
                 session.question = words
                 session.status = "Transcript ready. Edit it or press Run."
                 if session.live || autoRun { runCommand() }

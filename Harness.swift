@@ -306,7 +306,7 @@ struct NextCommand {
 enum LiveInvocation {
     static func command(_ transcript:String, required:Bool) -> String? {
         var words = transcript.trimmingCharacters(in:.whitespacesAndNewlines)
-        if let prefix = words.range(of:#"(?i)^hey[\s,]+(?:voxa|ether|æther)[\s,.!?:–—-]+"#,options:.regularExpression) {
+        if let prefix = words.range(of:#"(?i)^hey[\s,]+(?:voxa|vox[ -]+(?:a|uh)|aether|ether|æther)[\s,.!?:–—-]+"#,options:.regularExpression) {
             words.removeSubrange(prefix)
         } else if required { return nil }
         return words.isEmpty ? nil : words

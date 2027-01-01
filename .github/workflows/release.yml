@@ -7,9 +7,16 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - name: Check the on-device speech SDK and compiler
+        run: |
+          xcrun swift -e '#if compiler(<6.2)
+          #error("Swift 6.2 or newer required for local speech")
+          #endif
+          import Speech
+          if #available(macOS 26, *) { print(SpeechTranscriber.self) }'
       - run: bash Build.command --check
       - run: VOXA_BUILD_ONLY=1 bash Build.command
       - run: ditto -c -k --keepParent "$HOME/Applications/Voxa.app" Voxa-macOS.zip
