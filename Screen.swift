@@ -72,7 +72,7 @@ struct Snapshot {
         let labels = (ocr.results ?? []).compactMap { observation -> VisibleLabel? in
             guard let candidate = observation.topCandidates(1).first else { return nil }
             let box = observation.boundingBox
-            return VisibleLabel(text:candidate.string,mark:Mark(x:box.midX*1000,y:(1-box.midY)*1000))
+            return VisibleLabel(text:candidate.string,mark:Mark(x:Double(box.midX) * 1000, y:(1 - Double(box.midY)) * 1000))
         }
         let text = labels.map(\.text).joined(separator:"\n")
         return Snapshot(target:target,image:image,jpeg:jpeg,text:text,labels:labels)
