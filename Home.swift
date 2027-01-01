@@ -132,7 +132,7 @@ extension Panel {
             receiveLive(words)
         } : nil
         var recognizerStarted = false
-        session.voice.start(locale:language,useLocal:modern,allowServer:onlineSpeech,echo:session.live && !direct && reduceEcho,hints:SpeechHints.list(voiceTerms),longPauses:longPauses,liveTurn:handler,partial:{ text in
+        session.voice.start(locale:language,useLocal:modern,allowServer:!direct && onlineSpeech,systemChoice:direct && directServer,echo:session.live && !direct && reduceEcho,hints:SpeechHints.list(voiceTerms),longPauses:longPauses,liveTurn:handler,partial:{ text in
             let visible = gated ? LiveInvocation.command(text,required:true) : Optional(text)
             if gated && visible == nil && !session.busy && !text.isEmpty {
                 session.status = "Waiting for Hey Voxa · Heard “" + String(text.prefix(48)) + "”"
@@ -144,7 +144,7 @@ extension Panel {
             recognizerStarted = session.live
             if modern { session.preparedLanguage = language }
             session.phase = "Listening"
-            if direct { session.status = "Direct live · Say a command without a wake phrase." }
+            if direct { session.status = local ? "Direct live · On device" : "Direct live · Apple online speech allowed" }
             else if session.live { session.status = gated ? "Listening · Say Hey Voxa, then your command." : "Listening for a command." }
             else { session.status = local ? "Listening on this Mac · Pause to finish" : "Listening with Apple Speech · Pause to finish" }
         },done:{ result in
@@ -675,7 +675,13 @@ extension Panel {
             }
             permission("Microphone",AVCaptureDevice.authorizationStatus(for:.audio) == .authorized,"Microphone",detail:VoiceInput.microphoneStatus)
             inputTest
-            if !useLocal { permission("Speech Recognition",SFSpeechRecognizer.authorizationStatus() == .authorized,"SpeechRecognition",detail:VoiceInput.speechStatus) }
+            permission("Speech Recognition",SFSpeechRecognizer.authorizationStatus() == .authorized,"SpeechRecognition",detail:VoiceInput.speechStatus)
+            Toggle("Let Apple choose online or local speech for Direct live",isOn:$directServer)
+                .disabled(session.busy || session.listening)
+            Text("When enabled, Direct live and its test may send microphone audio to Apple.").font(.caption)
+            Button("Test Direct live speech",action:testDirectSpeech)
+                .disabled(session.busy || session.listening)
+            Text(session.speechReport).textSelection(.enabled)
             Picker("Speech language",selection:$language) {
                 Text("English (US)").tag("en-US")
                 Text("English (India)").tag("en-IN")
@@ -858,9 +864,51 @@ extension Panel {
         if case .failed(let failure) = session.screenState.check { lines.append(failure) }
         return lines.joined(separator:"\n")
     }
+    func testDirectSpeech() {
+        guard !session.busy, !session.listening else { return }
+        session.speechReport = "Checking microphone and speech access…"
+        session.run("Testing Direct live") {
+            let probe = VoiceInput()
+            defer { probe.cancel(); if Task.isCancelled { session.speechReport = "Test cancelled" } }
+            var result: String?
+            var started: TimeInterval?
+            var partialText = ""
+            probe.start(locale:language, useLocal:false, allowServer:false,
+                        systemChoice:directServer, echo:false, hints:SpeechHints.list(voiceTerms),
+                        longPauses:false, liveTurn:nil, partial:{ text in
+                partialText = text
+                session.speechReport = "Hearing “" + text + "”"
+            }, ready:{ _ in
+                started = ProcessInfo.processInfo.systemUptime
+                session.speechReport = "Say Open Calculator. This test only transcribes."
+            }, done:{ outcome in
+                switch outcome {
+                case .success(let text): result = "Transcribed “" + text + "”"
+                case .failure(let error): result = error.localizedDescription
+                }
+            })
+            var heardSound = false
+            var receivedAudio = false
+            while result == nil {
+                try await Task.sleep(for:.milliseconds(100))
+                guard let started else { continue }
+                let input = probe.inputStatus
+                heardSound = heardSound || input == "Sound"
+                receivedAudio = receivedAudio || input != "No input"
+                if ProcessInfo.processInfo.systemUptime - started >= 10 && result == nil {
+                    result = partialText.isEmpty ? "No transcript in 10 seconds." : "Only partial words received."
+                }
+            }
+            let audio = heardSound ? "Sound detected" : (receivedAudio ? "Quiet audio" : "No audio buffers")
+            let report = [language, audio, result ?? "Stopped"].joined(separator:" · ")
+            session.speechReport = report
+            return "Direct live speech test finished."
+        }
+    }
     var inputTest: some View {
         VStack(alignment:.leading,spacing:6) {
             Button("Test microphone for 3 seconds") {
+                guard !session.busy else { return }
                 session.micReport = "Testing"
                 session.run("Speak now · Testing microphone") {
                     do {

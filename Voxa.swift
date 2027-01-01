@@ -6,7 +6,7 @@ import AVFoundation
 @main @MainActor struct Voxa: App {
     @StateObject private var session = Session()
     var body: some Scene {
-        Window("VOXA 0.7.2",id:"main") {
+        Window("VOXA 0.7.3",id:"main") {
             Panel(session:session)
                 .frame(minWidth:session.compact ? 448 : 640,idealWidth:session.compact ? 470 : 740,minHeight:session.compact ? 120 : 565,idealHeight:session.compact ? 124 : 780)
                 .background(FloatingStyle(compact:session.compact,session:session))
@@ -87,6 +87,7 @@ import AVFoundation
     @Published var status = "Ready · Set up voice or type a command."
     @Published var screenState = ScreenAccess()
     @Published var axReport = "Not tested"
+    @Published var speechReport = "Speech test pending"
     @Published var micReport = "Not tested"
     var screen: Bool { screenState.usable }
     @Published var access = false
@@ -228,6 +229,7 @@ import AVFoundation
     @AppStorage("voice.focused") var focusedTyping = false
     @AppStorage("voice.auto") var autoRun = true
     @AppStorage("voice.legacy") var legacySpeech = false
+    @AppStorage("voice.directServer") var directServer = false
     @AppStorage("voice.online") var onlineSpeech = false
     @AppStorage("voice.terms") var voiceTerms = ""
     @AppStorage("voice.invocation") var requireInvocation = true

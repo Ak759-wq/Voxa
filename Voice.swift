@@ -67,7 +67,7 @@ struct Silence: LocalizedError {
     private var ending = false
     private var completion: ((Result<String,Error>) -> Void)?
 
-    func start(locale: String, useLocal: Bool, allowServer: Bool, echo: Bool, hints:[String], longPauses:Bool, liveTurn:((String)->Void)?, partial: @escaping (String) -> Void,
+    func start(locale: String, useLocal: Bool, allowServer: Bool, systemChoice: Bool = false, echo: Bool, hints:[String], longPauses:Bool, liveTurn:((String)->Void)?, partial: @escaping (String) -> Void,
                ready: @escaping (Bool) -> Void, done: @escaping (Result<String,Error>) -> Void) {
         cancel()
         #if VOXA_SMOKE
@@ -119,9 +119,9 @@ struct Silence: LocalizedError {
             guard let speech = SFSpeechRecognizer(locale:Locale(identifier:locale)) else {
                 fail("Speech is unavailable for this language. Choose another language in Settings."); return
             }
-            let local = speech.supportsOnDeviceRecognition
-            guard local || allowServer else {
-                fail("On-device recognition unavailable. Try US English or allow Apple online speech in Settings."); return
+            let local = speech.supportsOnDeviceRecognition && !systemChoice
+            guard local || allowServer || systemChoice else {
+                fail("On-device recognition unavailable. Try English (US) or enable Apple online speech for your mode in Settings."); return
             }
             guard speech.isAvailable else { fail("Speech recognition is unavailable. Check Dictation settings or try again."); return }
             recognizer = speech
@@ -144,7 +144,7 @@ struct Silence: LocalizedError {
             recognition = speech.recognitionTask(with:stream) { [weak self] result,error in
                 let words = result?.bestTranscription.formattedString
                 let final = result?.isFinal == true
-                let issue = error?.localizedDescription
+                let issue = error.map { "\(($0 as NSError).domain) \(($0 as NSError).code) · \($0.localizedDescription)" }
                 let silent = (error as NSError?)?.code == 1110
                 Task { @MainActor [weak self] in
                     guard let self, self.generation == ticket else { return }

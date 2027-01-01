@@ -40,7 +40,7 @@ mkdir -p "$B/Contents/Resources"
 cp Assets/Voxa.icns "$B/Contents/Resources/"
 cp Info.plist "$B/Contents/Info.plist"
 LOG="$PWD/Voxa-build.log"
-echo "Building Voxa 0.7.2 using $(xcrun swiftc --version | head -1)"
+echo "Building Voxa 0.7.3 using $(xcrun swiftc --version | head -1)"
 if ! xcrun swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macosx14.0" -O -framework Speech -framework AVFoundation "${sources[@]}" -o "$B/Contents/MacOS/Voxa" 2>&1 | tee "$LOG"; then
   echo "Build failed. The first compiler diagnostics are in $LOG"
   grep -m 5 'error:' "$LOG" || true
@@ -64,5 +64,5 @@ if ! mv "$B" "$APP"; then
   exit 1
 fi
 rmdir "$STAGE"
-echo "Installed VOXA 0.7.2 at $APP. Grant permissions to this copy."
+echo "Installed VOXA 0.7.3 at $APP. Grant permissions to this copy."
 if [[ "${VOXA_BUILD_ONLY:-0}" != 1 ]]; then open "$APP"; fi
