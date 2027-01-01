@@ -9,15 +9,16 @@ extension Panel {
         Image(nsImage:NSApp.applicationIconImage).resizable().scaledToFit()
     }
 
-    func startLive() {
+    func startLive(direct: Bool = false) {
         guard !session.busy, !session.listening, !session.live else { return }
         session.settings = false
         session.home = true
         session.compact = true
         session.speechRetry = SpeechRetry()
+        session.directLive = direct
         session.live = true
         session.question = ""
-        session.status = requireInvocation ? "Say Hey Voxa before each command." : "Starting hands-free…"
+        session.status = !direct && requireInvocation ? "Say Hey Voxa before each command." : "Starting hands-free…"
         session.nextListen?.cancel()
         // One coordinator owns the whole session. No recursive rearming from callbacks.
         session.nextListen = Task { @MainActor in
@@ -118,44 +119,56 @@ extension Panel {
         session.listening = true
         session.phase = "Connecting"
         if !session.live { session.question = "" }
+        session.reply = nil
         session.status = useLocal ? "Preparing on-device speech. The first start may download language files…" : "Connecting to Apple Speech…"
-        let gated = session.live && requireInvocation
-        let handler: ((String)->Void)? = session.live && useLocal ? { transcript in
+        let direct = session.live && session.directLive
+        let gated = session.live && !direct && requireInvocation
+        let modern = useLocal && !direct
+        if direct { session.status = "Allow Microphone and Speech Recognition for Direct live." }
+        let handler: ((String)->Void)? = session.live && modern ? { transcript in
             guard let words = LiveInvocation.command(transcript,required:gated) else {
-                if !session.busy { session.status = "Heard speech. Begin the command with Hey Voxa." }; return
+                if !session.busy { session.status = "Wake phrase missed · Heard “" + String(transcript.prefix(48)) + "”" }; return
             }
             receiveLive(words)
         } : nil
-        var startedLocalStream = false
-        session.voice.start(locale:language,useLocal:useLocal,allowServer:onlineSpeech,echo:session.live && reduceEcho,hints:SpeechHints.list(voiceTerms),longPauses:longPauses,liveTurn:handler,partial:{ text in
+        var recognizerStarted = false
+        session.voice.start(locale:language,useLocal:modern,allowServer:onlineSpeech,echo:session.live && !direct && reduceEcho,hints:SpeechHints.list(voiceTerms),longPauses:longPauses,liveTurn:handler,partial:{ text in
             let visible = gated ? LiveInvocation.command(text,required:true) : Optional(text)
+            if gated && visible == nil && !session.busy && !text.isEmpty {
+                session.status = "Waiting for Hey Voxa · Heard “" + String(text.prefix(48)) + "”"
+            }
             if !session.busy, let visible {
                 session.question = visible
             }
         },ready:{ local in
-            startedLocalStream = local && session.live
+            recognizerStarted = session.live
+            if modern { session.preparedLanguage = language }
             session.phase = "Listening"
-            if session.live { session.status = gated ? "Listening · Say Hey Voxa, then your command." : "Listening for a command." }
+            if direct { session.status = "Direct live · Say a command without a wake phrase." }
+            else if session.live { session.status = gated ? "Listening · Say Hey Voxa, then your command." : "Listening for a command." }
             else { session.status = local ? "Listening on this Mac · Pause to finish" : "Listening with Apple Speech · Pause to finish" }
         },done:{ result in
             session.listening = false
             session.phase = "Ready"
             switch result {
             case .failure(let error):
-                if error is Silence && session.live { return }
+                if error is Silence && session.live {
+                    session.status = "Waiting for speech · Check Sound → Input if the microphone stays silent."
+                    return
+                }
                 if error is IncompleteSpeech && session.live {
                     session.status = error.localizedDescription
                     session.question = ""
                     return
                 }
-                if session.live, session.speechRetry.allow(started:startedLocalStream,now:ProcessInfo.processInfo.systemUptime) {
+                if session.live, session.speechRetry.allow(started:recognizerStarted,now:ProcessInfo.processInfo.systemUptime) {
                     session.status = "Speech interrupted. Reconnecting. Repeat the last phrase."
                     return
                 }
                 session.endLive()
-                session.status = error.localizedDescription
+                session.status = error.localizedDescription + (modern ? " Expand and try Direct live." : "")
             case .success(let transcript):
-                guard let words = gated ? LiveInvocation.command(transcript,required:true) : Optional(transcript) else { session.status = "Heard speech. Begin the command with Hey Voxa."; return }
+                guard let words = gated ? LiveInvocation.command(transcript,required:true) : Optional(transcript) else { session.status = "Wake phrase missed · Heard “" + String(transcript.prefix(48)) + "”"; return }
                 session.question = words
                 session.status = "Transcript ready. Edit it or press Run."
                 if session.live || autoRun { runCommand() }
@@ -690,7 +703,7 @@ extension Panel {
                 Label("End live",systemImage:"mic.fill")
             }.buttonStyle(.borderedProminent).tint(.red)
         } else if autoRun && !session.listening {
-            Button(action:startLive) { Label("Start live",systemImage:"waveform") }
+            Button(action:{ startLive() }) { Label("Start live",systemImage:"waveform") }
                 .buttonStyle(.borderedProminent).tint(Ink.accent).disabled(session.busy)
                 .help("Listen between commands until you stop · Control Option Space")
         } else { singleMicrophone }
@@ -735,6 +748,14 @@ extension Panel {
                 VoiceRibbon().frame(height:90)
             }
             composer
+            if !session.listening && !session.live {
+                HStack {
+                    Button("Direct live") { startLive(direct:true) }
+                        .disabled(session.busy)
+                    Text("Apple Speech without a wake phrase. Use headphones to avoid commands from speakers.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             HStack {
                 if autoRun && !session.listening {
                     Button { session.compact = true; voiceToggle() } label: { Label("Talk once",systemImage:"mic") }.disabled(session.busy)

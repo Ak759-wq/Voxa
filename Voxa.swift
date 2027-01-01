@@ -6,11 +6,16 @@ import AVFoundation
 @main @MainActor struct Voxa: App {
     @StateObject private var session = Session()
     var body: some Scene {
-        Window("VOXA 0.7.1",id:"main") {
+        Window("VOXA 0.7.2",id:"main") {
             Panel(session:session)
                 .frame(minWidth:session.compact ? 448 : 640,idealWidth:session.compact ? 470 : 740,minHeight:session.compact ? 120 : 565,idealHeight:session.compact ? 124 : 780)
                 .background(FloatingStyle(compact:session.compact,session:session))
-                .onAppear { session.recheck() }
+                .onAppear {
+                    session.recheck()
+                    #if VOXA_SMOKE
+                    Smoke.run(session)
+                    #endif
+                }
                 .onDisappear { session.stop() }
         }.defaultSize(width:740,height:780)
         MenuBarExtra("VOXA",systemImage:session.live ? "mic.fill" : "wind") { Tray(session:session) }
@@ -62,6 +67,7 @@ import AVFoundation
     @Published var home = true
     @Published var listening = false
     @Published var live = false
+    @Published var directLive = false
     var speechRetry = SpeechRetry()
     var linkSource = ""
     var nextCommand = NextCommand()
@@ -70,6 +76,7 @@ import AVFoundation
         nextListen?.cancel()
         nextListen = nil
         live = false
+        directLive = false
         nextCommand = NextCommand()
         if listening { cancelVoice() }
     }
@@ -164,6 +171,7 @@ import AVFoundation
         nextListen?.cancel()
         nextListen = nil
         live = false
+        directLive = false
         nextCommand = NextCommand()
         voice.cancel()
         listening = false
@@ -543,7 +551,7 @@ import AVFoundation
                 Button { session.pointer.locate() } label: {
                     Image(systemName:"cursorarrow.rays").foregroundStyle(Ink.text).font(.system(size:15,weight:.medium))
                 }.buttonStyle(.plain).accessibilityLabel("Show pointer").help("Show pointer at your mouse")
-                TextField(session.live && requireInvocation ? "Say Hey Voxa, then a command" : "Speak or type",text:$session.question)
+                TextField(session.live && !session.directLive && requireInvocation ? "Say Hey Voxa, then a command" : "Speak or type",text:$session.question)
                     .font(.system(size:13,weight:.medium)).textFieldStyle(.plain)
                     .disabled(session.busy || session.listening)
                     .padding(.horizontal,9).padding(.vertical,6)
@@ -558,6 +566,12 @@ import AVFoundation
                         }
                     }
                 if session.live && !session.busy {
+                    if !session.directLive {
+                        Button("Direct") {
+                            session.endLive()
+                            startLive(direct:true)
+                        }.help("Switch to Apple Speech without a wake phrase. Use headphones.")
+                    }
                     Button("Edit") {
                         let captured = session.question
                         session.endLive()
@@ -588,7 +602,11 @@ import AVFoundation
             }.disabled(session.busy || session.listening)
             HStack(spacing:6) {
                 if session.busy { ProgressView().controlSize(.mini) }
-                else if session.listening { Image(systemName:"waveform").foregroundStyle(Ink.text) }
+                else if session.listening && session.phase == "Listening" {
+                    TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                        Text(session.voice.inputStatus).foregroundStyle(Ink.text)
+                    }
+                }
                 if session.listening || session.busy {
                     Text(session.listening && session.busy ? "Live · " + session.phase : session.phase).bold().foregroundStyle(Ink.text).lineLimit(1)
                 }

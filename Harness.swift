@@ -142,11 +142,20 @@ extension TextTurn {
 // stays on the tap thread. A busy lock can skip a meter reading without blocking audio.
 final class TurnMeter: @unchecked Sendable {
     private let lock = NSLock()
+    private var lastBuffer: TimeInterval?
+    func inputStatus(at now: TimeInterval) -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let lastBuffer, now - lastBuffer < 1 else { return "No input" }
+        if let lastVoice, now - lastVoice < 0.55 { return "Sound" }
+        return "Quiet"
+    }
     private var noise = 0.002
     private var lastVoice: TimeInterval?
     func sample(rms:Double,at time:TimeInterval) {
         guard rms.isFinite, rms >= 0, lock.try() else { return }
         defer { lock.unlock() }
+        lastBuffer = time
         if rms > max(0.006,noise * 3) { lastVoice = time }
         let weight = rms < noise ? 0.15 : 0.015
         noise += (min(rms,noise * 2)-noise)*weight

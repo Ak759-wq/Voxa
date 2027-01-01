@@ -60,6 +60,7 @@ struct Silence: LocalizedError {
     private var recognition: SFSpeechRecognitionTask?
     private var generation = UUID()
     private var meter = TurnMeter()
+    var inputStatus: String { meter.inputStatus(at: ProcessInfo.processInfo.systemUptime) }
     private var pause: Task<Void,Never>?
     private var limit: Task<Void,Never>?
     private var last = ""
@@ -69,6 +70,10 @@ struct Silence: LocalizedError {
     func start(locale: String, useLocal: Bool, allowServer: Bool, echo: Bool, hints:[String], longPauses:Bool, liveTurn:((String)->Void)?, partial: @escaping (String) -> Void,
                ready: @escaping (Bool) -> Void, done: @escaping (Result<String,Error>) -> Void) {
         cancel()
+        #if VOXA_SMOKE
+        Smoke.simulate(ready: ready, partial: partial, done: done)
+        return
+        #endif
         meter = TurnMeter()
         let ticket = generation
         completion = done
@@ -199,6 +204,7 @@ struct Silence: LocalizedError {
             }
             try? await Task.sleep(for:.seconds(2))
             guard !Task.isCancelled, let self else { return }
+            if self.last.isEmpty { self.complete(); return }
             let callback = self.completion
             self.cancel()
             callback?(.failure(IncompleteSpeech()))

@@ -1,6 +1,13 @@
 import Foundation
 
 @MainActor func currentPageCases() async throws {
+    let input = TurnMeter()
+    precondition(input.inputStatus(at: 0) == "No input")
+    input.sample(rms: 0, at: 1)
+    precondition(input.inputStatus(at: 1) == "Quiet")
+    input.sample(rms: 0.2, at: 2)
+    precondition(input.inputStatus(at: 2) == "Sound")
+    precondition(input.inputStatus(at: 4) == "No input")
     precondition(PlaybackControl.classify("Play (k)") == .play)
     precondition(PlaybackControl.classify("Pause (k)") == .pause)
     precondition(PlaybackControl.classify("Play ad") == .other)
