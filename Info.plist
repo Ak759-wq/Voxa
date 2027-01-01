@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.voxa.screenguide</string>
+<key>CFBundleIconFile</key><string>Voxa.icns</string>
+<key>NSAppleEventsUsageDescription</key><string>Voxa checks and navigates the current YouTube tab in Chrome when you give YouTube commands.</string>
+<key>NSMicrophoneUsageDescription</key><string>VOXA listens when you choose Talk once or Start live. Choose End live or Stop to end listening.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Turn your speech into editable commands. Audio stays on your Mac unless you allow Apple online recognition in Settings.</string>
+<key>CFBundleName</key><string>Voxa</string>
+<key>CFBundleExecutable</key><string>Voxa</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>27</string>
+<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>

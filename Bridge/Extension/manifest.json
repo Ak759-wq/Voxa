@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Voxa · YouTube links",
+  "version": "1.4.0",
+  "action": { "default_title": "Open first visible YouTube video" },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwKpMNq9SuvQu5BvvENyatjtmI2e0i7y7jXwfObOsTG/AE3jIRvI2iDWwv1Hm1DOVExFMetcExgRw3L3ThPu27HRVxyvHOA5Rp66+xtrn6zWBg3yUe73KnqH02tNapGYUv1aiTZD2WgC7iyLoHGz7NnGdWJZD1vGYd0ZE3eE0bev6FCeZPAirZqTu8v8q1w8XJWmX2FQNnKngFUZJbp42c5GMB5FdaxlcgKZ3g26OujWprIagZL1DApExKqnQdkjTDZtTIrCDlfP1OhHr18DharqH97PRCU+TNEnIYEyEHEttPlyj5XzN6Ie6RGM5JsonuOMyndK0tHQMfOfKbQAMrQIDAQAB",
+  "description": "Find visible videos and start requested playback locally. Only works on YouTube.",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "links.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}
