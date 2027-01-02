@@ -1,6 +1,11 @@
 import Foundation
 
 @MainActor func currentPageCases() async throws {
+    let insert = try Decision.decode(#"{"action":"insert","text":"Hello Ajay!"}"#,goal:"Please type Hello Ajay!")
+    precondition(insert == .insert("Hello Ajay!"))
+    precondition((try? Decision.decode(#"{"action":"insert","text":"changed"}"#,goal:"type Hello")) == nil)
+    precondition((try? Decision.decode(#"{"action":"launch","app":"Calculator"}"#,goal:"Explain the result")) == nil)
+    precondition((try? Decision.decode(#"{"action":"send","text":"Hello"}"#,goal:"send Hello")) == nil)
     let input = TurnMeter()
     precondition(input.inputStatus(at: 0) == "No input")
     input.sample(rms: 0, at: 1)

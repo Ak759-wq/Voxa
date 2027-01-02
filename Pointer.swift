@@ -85,7 +85,7 @@ private struct PointerHead: Shape {
 struct Beacon: View {
     var body: some View {
         PointerHead()
-            .fill(LinearGradient(colors:[Ink.violet,Ink.accent,Color(red:0.12,green:0.08,blue:0.49)],
+            .fill(LinearGradient(colors:[Ink.violet,Ink.accent,Color(red:0.01,green:0.22,blue:0.25)],
                                  startPoint:.topLeading,endPoint:.bottomTrailing))
             .overlay(PointerHead().stroke(.white,style:StrokeStyle(lineWidth:1.6,lineJoin:.round)))
             .shadow(color:.black.opacity(0.55),radius:1.4,y:1)

@@ -1,18 +1,13 @@
 import SwiftUI
 import AppKit
 
-// The button color has white foreground contrast in both appearances.
 enum Ink {
-    static let accent = Color(red:0.305,green:0.25,blue:0.843)
-    static let violet = Color(red:0.51,green:0.39,blue:0.96)
-    static let paper = Color(nsColor:.controlBackgroundColor)
-    static let canvas = Color(nsColor:.windowBackgroundColor)
-    static let line = Color(nsColor:.separatorColor)
-    static let text = Color(nsColor:NSColor(name:nil) { appearance in
-        appearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua
-            ? NSColor(srgbRed:0.76,green:0.75,blue:1,alpha:1)
-            : NSColor(srgbRed:0.27,green:0.22,blue:0.77,alpha:1)
-    })
+    static let accent = Color(red:0.02,green:0.44,blue:0.38)
+    static let violet = Color(red:0.20,green:0.76,blue:0.72)
+    static let paper = Color(red:0.103,green:0.135,blue:0.146)
+    static let canvas = Color(red:0.048,green:0.073,blue:0.083)
+    static let line = Color.white.opacity(0.23)
+    static let text = Color(red:0.47,green:0.96,blue:0.79)
 }
 
 extension View {
@@ -23,25 +18,24 @@ extension View {
     }
 }
 
-// Static drawing. No display link runs behind the voice or screen capture work.
-struct VoiceRibbon: View {
+struct VoiceMark: View {
+    let active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        Canvas { context,size in
-            for index in 0...27 {
-                let t = CGFloat(index)/27
-                let w = size.width, h = size.height
-                var path = Path()
-                path.move(to:CGPoint(x:0,y:h*0.61))
-                path.addCurve(to:CGPoint(x:w*0.53,y:h*(0.47+0.21*t)),
-                              control1:CGPoint(x:w*0.28,y:h*(0.58-0.36*t)),
-                              control2:CGPoint(x:w*0.34,y:h*(1.04-0.81*t)))
-                path.addCurve(to:CGPoint(x:w*1.04,y:h*(0.50-0.23*t)),
-                              control1:CGPoint(x:w*0.72,y:h*(-0.2+1.15*t)),
-                              control2:CGPoint(x:w*0.81,y:h*(0.09+0.85*t)))
-                let colors = [Ink.accent.opacity(0),Ink.accent.opacity(0.52),Ink.violet.opacity(0.7),Color.cyan.opacity(0.55)]
-                context.stroke(path,with:.linearGradient(Gradient(colors:colors),startPoint:.zero,endPoint:CGPoint(x:w,y:0)),lineWidth:1)
+        ZStack {
+            Circle().fill(Ink.text.opacity(active ? 0.20 : 0.10)).blur(radius:24)
+            ForEach(0..<24,id:\.self) { i in
+                Ellipse()
+                    .stroke(LinearGradient(colors:[Ink.text,.cyan.opacity(0.24),Ink.text.opacity(0.2)],startPoint:.top,endPoint:.bottom),lineWidth:1)
+                    .frame(width:112,height:174)
+                    .rotationEffect(.degrees(Double(i)*7.5))
             }
-        }.allowsHitTesting(false).accessibilityHidden(true)
+            Circle().fill(Ink.text).frame(width:78,height:78)
+            Image(systemName:active ? "stop.fill" : "mic.fill")
+                .font(.system(size:30,weight:.medium)).foregroundStyle(Ink.canvas)
+        }.frame(width:176,height:176).scaleEffect(active && !reduceMotion ? 1.06 : 1)
+            .animation(reduceMotion ? nil : .easeInOut(duration:0.24),value:active)
+            .contentShape(Circle())
     }
 }
 

@@ -684,57 +684,43 @@ extension Panel {
     var voiceOptions: some View {
         VStack(alignment:.leading,spacing:12) {
             SectionTitle("Voice commands","waveform")
-            Toggle("Reduce speaker echo during Live",isOn:$reduceEcho)
-            Text("Use your Mac microphone or a headset. Speech from videos or nearby people can trigger actions. Use Talk once for manual control.").font(.caption).foregroundStyle(.secondary)
-            Text("Front window commands").font(.headline)
-            Text("With no window selected, try Check screen, Scroll down, or Find on screen followed by a label. Execute enables supported navigation clicks. Agent followed by a goal uses up to three actions with local Ollama vision.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Use local vision for unmatched live requests",isOn:$autoAgent)
-            Text("In Execute with Ollama and no window selected, Voxa can read the front window and perform up to three navigation actions. Use headphones.").font(.caption)
-            Toggle("Live dictation into the focused field",isOn:$focusedTyping)
-            Text("In Guide with no window selected, click a field in WhatsApp, TextEdit, Notes or a supported browser and say Type followed by one line. Inserts immediately without pressing Return. Websites can see text you insert.").font(.caption).foregroundStyle(.secondary)
-            Button("Forget app shortcuts") {
-                UserDefaults.standard.removeObject(forKey:"appShortcuts")
-                session.status = "App shortcuts cleared."
-            }
-            if SpeechSupport.modern {
-                Toggle("Use legacy speech recognition",isOn:$legacySpeech)
-                    .disabled(session.listening || session.busy || session.live)
-            }
-            if useLocal {
-                Text("On-device transcription needs microphone access. Setup may download language files. The Speech Recognition privacy list can stay empty.").foregroundStyle(.secondary)
-                if session.preparedLanguage == language { Label("Language ready · " + language,systemImage:"checkmark.circle.fill") }
-                accessButton
-            } else {
-                Text("Legacy speech requires both Microphone and Speech Recognition access.").foregroundStyle(.secondary)
-                if !voiceGranted { accessButton }
-            }
-            permission("Microphone",AVCaptureDevice.authorizationStatus(for:.audio) == .authorized,"Microphone",detail:VoiceInput.microphoneStatus)
-            inputTest
-            permission("Speech Recognition",SFSpeechRecognizer.authorizationStatus() == .authorized,"SpeechRecognition",detail:VoiceInput.speechStatus)
-            Toggle("Let Apple choose online or local speech for Direct live",isOn:$directServer)
-                .disabled(session.busy || session.listening)
-            Text("When enabled, Direct live and its test may send microphone audio to Apple.").font(.caption)
-            Button("Test Direct live speech",action:testDirectSpeech)
-                .disabled(session.busy || session.listening)
-            Text(session.speechReport).textSelection(.enabled)
-            Picker("Speech language",selection:$language) {
+            Picker("Language",selection:$language) {
                 Text("English (US)").tag("en-US")
                 Text("English (India)").tag("en-IN")
                 Text("Hindi").tag("hi-IN")
             }
-            Text("Vocabulary hints").font(.headline)
-            TextField("Names separated by commas, e.g. Apna College, Antigravity",text:$voiceTerms)
-                .textFieldStyle(.roundedBorder)
-            Text("Use the closest speech language to your accent. Hints are saved on this Mac and shared with the selected speech recognizer. Keep secrets out.").font(.callout).foregroundStyle(.secondary)
-            if useLocal { Toggle("Allow longer pauses during live commands",isOn:$longPauses) }
-            Toggle("Run after I pause",isOn:$autoRun)
-            Toggle("Ask before quitting apps",isOn:$confirmQuit)
-            Text("Direct app commands run immediately, including sequences. Close and Quit ask the app to close all windows. Use Hide to leave it running. AI suggestions still need review.").font(.caption).foregroundStyle(.secondary)
-            if !useLocal {
-                Toggle("Allow Apple online recognition if local speech is unavailable",isOn:$onlineSpeech)
-                Text("Online recognition can send audio to Apple.").foregroundStyle(.secondary)
+            if Whisper.available && language.hasPrefix("en") {
+                Toggle("Use offline Whisper for Live",isOn:$preferWhisper)
             }
-            Text("Turn off automatic run to edit the transcript first. Desktop actions still require review.").font(.callout).foregroundStyle(.secondary)
+            Toggle("Run after I pause",isOn:$autoRun)
+            Toggle("Allow longer pauses",isOn:$longPauses)
+            Toggle("Reduce speaker echo",isOn:$reduceEcho)
+            Text("Use headphones to prevent videos and nearby voices from triggering commands.").font(.caption).foregroundStyle(.secondary)
+            TextField("Vocabulary hints, separated by commas",text:$voiceTerms)
+            Divider()
+            SectionTitle("Actions","cursorarrow")
+            Toggle("Plan unfamiliar Live requests with AI",isOn:$autoAgent)
+            Stepper("Maximum planning steps · \(stepBudget)",value:$stepBudget,in:2...10)
+            Toggle("Allow typing into the focused field",isOn:$focusedTyping)
+            Toggle("Ask before quitting apps",isOn:$confirmQuit)
+            Divider()
+            permission("Microphone",AVCaptureDevice.authorizationStatus(for:.audio) == .authorized,"Microphone",detail:VoiceInput.microphoneStatus)
+            inputTest
+            DisclosureGroup("Apple Speech & diagnostics") {
+                VStack(alignment:.leading,spacing:12) {
+                    if SpeechSupport.modern { Toggle("Use legacy Apple Speech",isOn:$legacySpeech) }
+                    accessButton
+                    permission("Speech Recognition",SFSpeechRecognizer.authorizationStatus() == .authorized,"SpeechRecognition",detail:VoiceInput.speechStatus)
+                    if !useLocal { Toggle("Allow Apple online speech as fallback",isOn:$onlineSpeech) }
+                    Toggle("Allow Apple online speech for Direct Live",isOn:$directServer)
+                    Text("Online speech may send audio to Apple.").font(.caption)
+                    HStack {
+                        Button("Test Apple Speech",action:testDirectSpeech)
+                        Button("Start Direct Live") { startLive(direct:true) }
+                    }
+                    Text(session.speechReport).textSelection(.enabled)
+                }.padding(.top,10)
+            }
         }
     }
 
@@ -759,129 +745,45 @@ extension Panel {
         }.buttonStyle(.borderedProminent).tint(session.listening ? Color.red : Ink.accent)
             .disabled(session.busy).help("Listen to one command")
     }
-    private var composer: some View {
-        HStack(spacing:10) {
-            Image(systemName:"text.cursor").foregroundStyle(Ink.text)
-            TextField("Type a command or start live…",text:$session.question,axis:.vertical)
-                .lineLimit(1...4).textFieldStyle(.plain).font(.system(size:15))
-                .disabled(session.listening || session.busy)
-            if session.listening {
-                Button("Cancel") { session.cancelVoice() }.buttonStyle(.borderless)
-            } else {
-                Button("Run",action:runCommand)
-                    .disabled(session.question.isEmpty || session.busy).keyboardShortcut(.return,modifiers:.command)
-            }
-            microphone.controlSize(.large)
-        }.padding(11).background(Ink.paper,in:RoundedRectangle(cornerRadius:13))
-            .overlay(RoundedRectangle(cornerRadius:13).stroke(Ink.line.opacity(0.55),lineWidth:0.8))
-            .shadow(color:Ink.accent.opacity(0.06),radius:6,y:3)
-    }
-    var hero: some View {
-        VStack(alignment:.leading,spacing:14) {
-            HStack(spacing:0) {
-                VStack(alignment:.leading,spacing:7) {
-                    Label("VOICE CONTROL",systemImage:"waveform").font(.system(size:11,weight:.bold)).tracking(1.2).foregroundStyle(Ink.text)
-                    Text(session.listening ? session.phase + "…" : "How can I help?")
-                        .font(.system(size:29,weight:.bold)).accessibilityAddTraits(.isHeader)
-                    Text(autoRun ? "Start live to give commands in sequence." : "Check your transcript before running.")
-                        .foregroundStyle(.secondary)
-                }.layoutPriority(1)
-                VoiceRibbon().frame(height:90)
-            }
-            composer
-            if !session.listening && !session.live {
-                HStack {
-                    Button("Direct live") { startLive(direct:true) }
-                        .disabled(session.busy)
-                    Text("Apple Speech with echo reduction off. Use headphones to avoid commands from speakers.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            HStack {
-                if autoRun && !session.listening {
-                    Button { session.compact = true; voiceToggle() } label: { Label("Talk once",systemImage:"mic") }.disabled(session.busy)
-                }
-                Button {
-                    session.pointer.locate()
-                    session.status = "The indigo pointer marks your cursor."
-                } label: { Label("Test pointer",systemImage:"cursorarrow.rays") }
-                Spacer()
-                Text(session.talkKey ? "⌃⌥Space   Voice" : (autoRun ? "Run after pause" : "Manual run")).foregroundStyle(.secondary)
-            }.buttonStyle(.plain).foregroundStyle(Ink.text).font(.callout)
-        }.padding(20)
-            .background(LinearGradient(colors:[Ink.violet.opacity(0.12),Ink.accent.opacity(0.055),Color.cyan.opacity(0.09)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:20))
-            .overlay(RoundedRectangle(cornerRadius:20).stroke(Ink.violet.opacity(0.18),lineWidth:1))
-    }
     var homeScreen: some View {
-        VStack(alignment:.leading,spacing:20) {
-            hero
+        VStack(spacing:20) {
+            Button {
+                if session.live { session.endLive() }
+                else if session.listening || !autoRun { voiceToggle() }
+                else { startLive() }
+            } label: {
+                VoiceMark(active:session.live || session.listening)
+            }.buttonStyle(.plain).disabled(session.busy)
+                .accessibilityLabel(session.live || session.listening ? "Stop listening" : "Start voice")
+            VStack(spacing:6) {
+                Text(session.busy ? session.phase : session.live || session.listening ? "Listening" : "What can I do for you?")
+                    .font(.system(size:26,weight:.semibold))
+                Text(session.busy ? "Press Esc to stop" : autoRun ? "Click the mic to start Live   ·   ⌃⌥Space" : "Click the mic to dictate once")
+                    .foregroundStyle(.secondary)
+            }
+            VStack(spacing:14) {
+                TextField("Type a task…",text:$session.question)
+                    .textFieldStyle(.plain).font(.system(size:17))
+                    .disabled(session.listening || session.busy).onSubmit { runCommand() }
+                HStack(spacing:12) {
+                    Button {
+                        session.settingsPage = 2
+                        session.settings = true
+                    } label: { Label(session.service.rawValue,systemImage:"cpu") }.buttonStyle(.plain)
+                    Picker("Mode",selection:$session.mode) {
+                        ForEach(Mode.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                    }.labelsHidden().frame(width:110)
+                    Spacer()
+                    Button(action:runCommand) {
+                        Image(systemName:"arrow.up").font(.headline).foregroundStyle(Ink.canvas)
+                            .frame(width:34,height:34).background(Ink.text,in:Circle())
+                    }.buttonStyle(.plain).accessibilityLabel("Run task")
+                        .disabled(session.question.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                }.disabled(session.busy || session.listening)
+            }.surface(17,radius:20)
             matchAppButton
-            if let answer = session.reply {
-                Text(answer.answer).textSelection(.enabled).padding(12)
-                    .frame(maxWidth:.infinity,alignment:.leading)
-                    .background(.quaternary,in:RoundedRectangle(cornerRadius:12))
-            }
-            if !voiceGranted {
-                HStack {
-                    Label("Set up voice to use the microphone.",systemImage:"mic.badge.plus")
-                    Spacer()
-                    accessButton
-                }.surface(12,radius:12)
-            }
-            HStack {
-                Text("Quick actions").font(.system(size:16,weight:.semibold))
-                Spacer()
-                Label("On this Mac",systemImage:"desktopcomputer").foregroundStyle(.secondary).font(.callout)
-            }
-            HStack(spacing:12) {
-                sample("Open Calculator","plus.forwardslash.minus","Open Calculator")
-                sample("Open TextEdit","doc.text","Open TextEdit")
-                sample("Two steps","list.bullet","Open Calculator then hide it")
-            }.disabled(session.busy || session.listening)
-            VStack(alignment:.leading,spacing:12) {
-                HStack {
-                    SectionTitle("Screen assistant","macwindow")
-                    Spacer()
-                    Button(session.service.rawValue + " · Settings") { session.settingsPage = 2; session.settings = true }
-                }
-                Text("Choose a window to ask questions, point to a control or review an action.").foregroundStyle(.secondary)
-                if session.screen || !session.windows.isEmpty {
-                    HStack {
-                        Picker("Window",selection:$session.selected) {
-                            Text("Choose a window").tag(UInt32(0))
-                            ForEach(session.windows) { Text($0.label).tag($0.id) }
-                        }.labelsHidden().onChange(of:session.selected) { _,_ in session.clear() }
-                        Button(session.windows.isEmpty ? "List windows" : "Refresh") { refresh() }
-                    }
-                } else {
-                    HStack {
-                        Button("List windows") { refresh() }
-                        Button("Set up screen access") { session.settingsPage = 1; session.settings = true }
-                    }
-                }
-                Picker("Mode",selection:$session.mode) {
-                    ForEach(Mode.allCases,id:\.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented).labelsHidden()
-                if session.shot != nil {
-                    Button("View captured window and controls") { session.home = false }
-                }
-            }.surface().disabled(session.busy || session.listening)
-        }
-    }
-    func sample(_ label:String,_ symbol:String,_ prompt:String) -> some View {
-        Button {
-            session.question = prompt
-            runCommand()
-        } label: {
-            VStack(alignment:.leading,spacing:10) {
-                HStack {
-                    Image(systemName:symbol).font(.system(size:16,weight:.medium)).foregroundStyle(Ink.text)
-                    Spacer()
-                    Image(systemName:"arrow.up.right").foregroundStyle(.secondary).font(.caption)
-                }
-                Text(label).font(.headline)
-            }.surface(14,radius:13).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+            if let reply = session.reply { Text(reply.answer).textSelection(.enabled).surface() }
+        }.frame(maxWidth:560).frame(maxWidth:.infinity).padding(.top,16)
     }
 }
 

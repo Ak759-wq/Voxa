@@ -8,7 +8,8 @@ import AVFoundation
     var body: some Scene {
         Window("VOXA 0.8.0",id:"main") {
             Panel(session:session)
-                .frame(minWidth:session.compact ? 448 : 640,idealWidth:session.compact ? 470 : 740,minHeight:session.compact ? 120 : 565,idealHeight:session.compact ? 124 : 780)
+                .preferredColorScheme(.dark)
+                .frame(minWidth:session.compact ? 448 : 640,idealWidth:session.compact ? 470 : 740,minHeight:session.compact ? 120 : 565,idealHeight:session.compact ? 124 : 625)
                 .background(FloatingStyle(compact:session.compact,session:session))
                 .onAppear {
                     session.recheck()
@@ -17,7 +18,7 @@ import AVFoundation
                     #endif
                 }
                 .onDisappear { session.stop() }
-        }.defaultSize(width:740,height:780)
+        }.defaultSize(width:700,height:625)
         MenuBarExtra("VOXA",systemImage:session.live ? "mic.fill" : "wind") { Tray(session:session) }
     }
 }
@@ -96,7 +97,7 @@ import AVFoundation
     @Published var agendaOpen = false
     @Published var settings = false
     @Published var phase = "Idle"
-    @Published var status = "Ready · Set up voice or type a command."
+    @Published var status = "Ready"
     @Published var screenState = ScreenAccess()
     @Published var axReport = "Not tested"
     @Published var speechReport = "Speech test pending"
@@ -259,8 +260,8 @@ import AVFoundation
     @AppStorage("voice.echo") var reduceEcho = true
     @AppStorage("voice.longPauses") var longPauses = false
     @AppStorage("voice.locale") var language = "en-US"
-    @AppStorage("day") private var day = ""
-    @AppStorage("cloudAttempts") private var attempts = 0
+    @AppStorage("day") var day = ""
+    @AppStorage("cloudAttempts") var attempts = 0
     var today: String { String(Int(Date().timeIntervalSince1970/86400)) }
     var count: Int { day == today ? attempts : 0 }
     var address: String { session.service == .custom ? session.base : session.service.endpoint }
@@ -558,12 +559,6 @@ import AVFoundation
                         }
                     }
                 if session.live && !session.busy {
-                    if !session.directLive {
-                        Button("Direct") {
-                            session.endLive()
-                            startLive(direct:true)
-                        }.help("Switch to Apple Speech with echo reduction off. Use headphones.")
-                    }
                     Button("Edit") {
                         let captured = session.question
                         session.endLive()
@@ -579,6 +574,7 @@ import AVFoundation
                 Button { session.compact = false } label: { Image(systemName:"arrow.up.left.and.arrow.down.right") }.accessibilityLabel("Expand").help("Expand")
                 Button("Stop",role:.destructive) { session.stop() }.keyboardShortcut(.cancelAction)
             }
+            if session.pendingWindow || session.mark != nil {
             HStack(spacing:6) {
                 Picker("Mode",selection:modeSelection) {
                     ForEach(Mode.allCases,id:\.self) { Text($0.rawValue).tag($0) }
@@ -592,6 +588,7 @@ import AVFoundation
                     Button("Point") { pointNow() }
                 }
             }.disabled(session.busy || session.listening)
+            }
             HStack(spacing:6) {
                 if session.busy { ProgressView().controlSize(.mini) }
                 else if session.listening && session.phase == "Listening" {
@@ -605,7 +602,7 @@ import AVFoundation
                 matchAppButton
                 Text(barFeedback).lineLimit(2).help(barFeedback).frame(maxWidth:.infinity,alignment:.leading)
             }.font(.caption)
-        }.controlSize(.small).padding(.horizontal,12).padding(.vertical,8).background(Ink.violet.opacity(0.055))
+        }.controlSize(.small).padding(.horizontal,12).padding(.vertical,8).background(Ink.canvas)
     }
     func preview(_ shot: Snapshot) -> some View {
         Image(decorative:shot.image,scale:1).resizable().scaledToFit()
@@ -814,66 +811,53 @@ import AVFoundation
             }
         } message: { _ in Text("Voxa Practice · Toggle one checkbox. Approval expires after 20 seconds.") }
     }
-    func tab(_ title:String, _ icon:String, _ active:Bool, _ work:@escaping () -> Void) -> some View {
-        Button(action:work) {
-            Label(title,systemImage:icon).font(.system(size:13,weight:active ? .semibold : .regular))
-                .foregroundStyle(active ? Ink.text : Color.primary)
-                .padding(.horizontal,10).padding(.vertical,7)
-                .background(active ? Ink.paper : Color.clear,in:RoundedRectangle(cornerRadius:8))
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(session.listening || session.busy)
-            .accessibilityAddTraits(active ? .isSelected : [])
-    }
     private var navigation: some View {
-        HStack(spacing:8) {
-            logo.frame(width:35,height:35).accessibilityHidden(true)
-            Text("Voxa").font(.system(size:17,weight:.bold))
-            Spacer(minLength:4)
-            HStack(spacing:1) {
-                tab("Home","house",session.home && !session.settings) { session.settings = false; session.home = true }
-                tab("Workspace","rectangle.on.rectangle",!session.home && !session.settings) { session.settings = false; session.home = false }
-                tab("Settings","gearshape",session.settings) { session.settings = true; session.recheck() }
-            }.padding(3).background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:11))
-            Spacer(minLength:4)
-            Button { session.settings = false; session.compact = true } label: {
-                Image(systemName:"rectangle.on.rectangle.angled").frame(width:20,height:18)
-            }.keyboardShortcut("j",modifiers:[.command,.shift]).disabled(session.busy)
-                .accessibilityLabel("Float command bar").help("Float command bar  ⇧⌘J")
-            Button("Stop",role:.destructive) { session.stop() }.keyboardShortcut(.cancelAction)
-        }.padding(.horizontal,19).padding(.vertical,12)
-    }
-    private var activity: some View {
-        DisclosureGroup {
-            if session.history.isEmpty { Text("Completed tasks will appear here.").foregroundStyle(.secondary) }
-            ForEach(Array(session.history.enumerated()),id:\.offset) { row in
-                Text(row.element).font(.callout).textSelection(.enabled).padding(.vertical,3)
+        HStack(spacing:16) {
+            if session.settings || !session.home {
+                Button {
+                    session.settings = false
+                    session.home = true
+                    session.selected = 0
+                    session.clear()
+                } label: { Label("Home",systemImage:"chevron.left") }.disabled(session.busy)
+            } else {
+                logo.frame(width:36,height:36)
+                Text("Voxa").font(.system(size:20,weight:.semibold))
             }
-            if !session.history.isEmpty { Button("Clear history") { session.history = [] } }
-        } label: {
-            Label("Recent activity",systemImage:"clock.arrow.circlepath").font(.headline)
-        }.surface(14,radius:12)
+            Spacer()
+            if session.live || session.listening || session.busy {
+                Button("Stop",role:.destructive) { session.stop() }.keyboardShortcut(.cancelAction)
+            } else {
+                Button { session.settings = false; session.compact = true } label: {
+                    Image(systemName:"rectangle.compress.vertical")
+                }.keyboardShortcut("j",modifiers:[.command,.shift]).help("Float command bar")
+                Button { session.settings = false; session.home = false } label: {
+                    Image(systemName:"macwindow")
+                }.help("Window tools")
+                Button { session.settings = true; session.recheck() } label: {
+                    Image(systemName:"gearshape")
+                }.help("Settings").keyboardShortcut(",",modifiers:.command)
+            }
+        }.font(.system(size:16)).buttonStyle(.plain).padding(.horizontal,24).frame(height:58)
     }
     var fullPanel: some View {
         VStack(spacing:0) {
             navigation
-            Divider()
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
                     if session.settings { setup.disabled(session.busy || session.listening) }
                     else if session.home { homeScreen }
                     else { workspace.disabled(session.busy || session.listening) }
-                    activity
                 }.padding(22)
-            }.background(Ink.violet.opacity(0.025))
-            .id(session.settings ? "settings" : (session.home ? "home" : "workspace"))
+            }.id(session.settings ? "settings" : (session.home ? "home" : "workspace"))
             Divider()
             HStack(spacing:9) {
                 if session.busy { ProgressView().controlSize(.small) }
-                else { Image(systemName:session.listening ? "waveform" : "info.circle").foregroundStyle(Ink.text) }
+                else { Circle().fill(Ink.text).frame(width:7,height:7) }
                 Text(session.status).textSelection(.enabled).font(.callout)
                 Spacer()
-                Text(session.registered ? "Stop  ⌥⌘." : "Global stop unavailable").foregroundStyle(.secondary).fixedSize()
-            }.padding(.horizontal,20).padding(.vertical,11)
+                if session.registered { Text("Stop  ⌥⌘.").foregroundStyle(.secondary).fixedSize() }
+            }.padding(.horizontal,22).padding(.vertical,13)
         }.background(Ink.canvas)
     }
 }

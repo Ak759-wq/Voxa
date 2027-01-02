@@ -201,8 +201,9 @@ extension Panel {
             case .draft(let draft): prepareMessage(draft)
             case .insert(let text): typeIntoTarget(text,app:original)
             case .youtube(let query):
-                session.question = "Search YouTube for " + query
-                runCommand()
+                if let destination = try? session.browserContext.resolve("Search YouTube for " + query,at:ProcessInfo.processInfo.systemUptime) {
+                    openSite(destination)
+                } else { session.status = "Could not create a YouTube search." }
             default: break
             }
         }) {
