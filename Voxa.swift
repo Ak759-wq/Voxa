@@ -232,6 +232,7 @@ import AVFoundation
     @AppStorage("voice.directServer") var directServer = false
     @AppStorage("voice.online") var onlineSpeech = false
     @AppStorage("voice.terms") var voiceTerms = ""
+    @AppStorage("voice.autoAgent") var autoAgent = false
     @AppStorage("voice.echo") var reduceEcho = true
     @AppStorage("voice.longPauses") var longPauses = false
     @AppStorage("voice.locale") var language = "en-US"
