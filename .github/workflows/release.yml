@@ -26,6 +26,14 @@ jobs:
       - run: VOXA_BUILD_ONLY=1 bash Build.command
       - run: bash Build.command --smoke
         timeout-minutes: 3
+        env:
+          VOXA_PREVIEW: ${{ runner.temp }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Preview
+          path: |
+            ${{ runner.temp }}/Home.png
+            ${{ runner.temp }}/Live.png
       - run: ditto -c -k --keepParent "$HOME/Applications/Voxa.app" Voxa-macOS.zip
       - uses: actions/upload-artifact@v4
         with:

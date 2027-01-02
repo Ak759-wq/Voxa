@@ -75,6 +75,14 @@ import AudioToolbox
                     guard words.localizedCaseInsensitiveContains("calculator") else { exit(1) }
                 } catch { print(error); exit(1) }
             }
+            func preview(_ name:String) {
+                guard let path = ProcessInfo.processInfo.environment["VOXA_PREVIEW"],
+                      let view = session.mainWindow?.contentView,
+                      let image = view.bitmapImageRepForCachingDisplay(in:view.bounds) else { return }
+                view.cacheDisplay(in:view.bounds,to:image)
+                try? image.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:path).appendingPathComponent(name + ".png"))
+            }
+            preview("Home")
             Panel(session: session).startLive()
             var lastStatus = ""
             for _ in 0..<250 {
@@ -85,6 +93,7 @@ import AudioToolbox
                 }
                 if session.history.filter({ $0.hasPrefix("Verified · ") }).count >= 2,
                    session.live, session.listening, !session.busy {
+                    preview("Live")
                     precondition(interruptions == 2)
                     print("Recovered twice between commands")
                     print("Both native launches verified and listening resumed")

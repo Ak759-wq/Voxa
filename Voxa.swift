@@ -606,7 +606,7 @@ import AVFoundation
                 matchAppButton
                 Text(barFeedback).lineLimit(2).help(barFeedback).frame(maxWidth:.infinity,alignment:.leading)
             }.font(.caption)
-        }.controlSize(.small).padding(.horizontal,12).padding(.vertical,8).background(Ink.canvas)
+        }.controlSize(.small).padding(.horizontal,12).padding(.vertical,8).frame(maxWidth:.infinity,maxHeight:.infinity).background(Ink.canvas)
     }
     func preview(_ shot: Snapshot) -> some View {
         Image(decorative:shot.image,scale:1).resizable().scaledToFit()
