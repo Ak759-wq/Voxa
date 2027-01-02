@@ -10,6 +10,11 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .speech
+          key: whisper-182-tiny-en-arm64-v1
+      - run: bash SpeechBuild.sh
       - name: Check the on-device speech SDK and compiler
         run: |
           xcrun swift -e '#if compiler(<6.2)
