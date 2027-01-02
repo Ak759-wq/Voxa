@@ -98,7 +98,7 @@ struct Connection {
             content.append(["type":"image_url","image_url":["url":"data:image/jpeg;base64," + jpeg.base64EncodedString()]])
         }
         var messages: [[String:Any]] = []
-        if planning { messages.append(["role":"system","content":TextTurn.prompt]) }
+        if planning { messages.append(["role":"system","content":agent ? Decision.instructions : TextTurn.prompt]) }
         if jpeg != nil { messages.append(["role":"system","content":agent ? AgentStep.prompt : prompt]) }
         messages.append(["role":"user","content":content])
         req.httpBody = try JSONSerialization.data(withJSONObject:["model":model,"messages":messages,"stream":false])

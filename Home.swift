@@ -131,15 +131,16 @@ extension Panel {
         let direct = session.live && session.directLive
         let modern = useLocal && !direct
         if direct { session.status = "Allow Microphone and Speech Recognition for Direct live." }
-        let handler: ((String)->Void)? = session.live && modern ? { transcript in
+        let whisper = session.live && !direct && preferWhisper && language.hasPrefix("en") && Whisper.available
+        let handler: ((String)->Void)? = session.live && (modern || whisper) ? { transcript in
             receiveLive(transcript)
         } : nil
         var recognizerStarted = false
-        session.voice.start(locale:language,useLocal:modern,allowServer:!direct && onlineSpeech,systemChoice:direct && directServer,echo:session.live && !direct && reduceEcho,hints:SpeechHints.list(voiceTerms),longPauses:longPauses,liveTurn:handler,partial:{ text in
+        session.voice.start(locale:language,useLocal:modern,whisper:whisper,allowServer:!direct && onlineSpeech,systemChoice:direct && directServer,echo:session.live && !direct && reduceEcho,hints:SpeechHints.list(voiceTerms),longPauses:longPauses,liveTurn:handler,partial:{ text in
             if !session.busy { session.question = text }
         },ready:{ local in
             recognizerStarted = session.live
-            if modern { session.preparedLanguage = language }
+            if modern && !whisper { session.preparedLanguage = language }
             session.phase = "Listening"
             if direct { session.status = local ? "Direct live · On device" : "Direct live · Apple online speech allowed" }
             else if session.live { session.status = "Say a command, then pause." }
@@ -510,6 +511,24 @@ extension Panel {
         }
     }
 
+    func prepareMessage(_ chat: ChatRequest) {
+        if session.voice.streaming { session.voice.cancel() }
+        session.run("Opening WhatsApp") {
+            guard AXIsProcessTrusted(), !Policy.privateText(chat.name), !Policy.privateText(chat.body),
+                  chat.body.count <= 500, chat.body.rangeOfCharacter(from:.controlCharacters) == nil else {
+                throw Issue("Check Accessibility and use a non-sensitive single-line message.")
+            }
+            _ = try await performAppStep(AppStep(.whatsapp))
+            let draft = try await WhatsAppDraft.prepare(chat)
+            if chat.send {
+                session.pendingSend = draft
+                NSApp.activate(ignoringOtherApps:true)
+                return "Review the recipient and draft."
+            }
+            return "Draft ready in WhatsApp."
+        }
+    }
+
     func runCommand() {
         guard !session.busy, !session.listening, session.planReview == nil, session.textReview == nil,
               !session.question.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return }
@@ -517,21 +536,12 @@ extension Panel {
         session.reply = nil
         let text = session.question
         if let chat = ChatRequest.parse(text) {
+            prepareMessage(chat)
+            return
+        }
+        if session.selected == 0, text.lowercased().hasPrefix("agent ") {
             if session.voice.streaming { session.voice.cancel() }
-            session.run("Opening WhatsApp") {
-                guard AXIsProcessTrusted(), !Policy.privateText(chat.name), !Policy.privateText(chat.body),
-                      chat.body.count <= 500, chat.body.rangeOfCharacter(from:.controlCharacters) == nil else {
-                    throw Issue("Check Accessibility and use a non-sensitive single-line message.")
-                }
-                _ = try await performAppStep(AppStep(.whatsapp))
-                let draft = try await WhatsAppDraft.prepare(chat)
-                if chat.send {
-                    session.pendingSend = draft
-                    NSApp.activate(ignoringOtherApps:true)
-                    return "Review the recipient and draft."
-                }
-                return "Draft ready in WhatsApp."
-            }
+            requestText(String(text.dropFirst(6)))
             return
         }
         session.unmatchedApp = nil
@@ -593,25 +603,17 @@ extension Panel {
             session.agendaOpen = true
             session.status = "Review your agenda and choose a folder to save it."
         case .ask, .input:
-            if session.live, case .ask = intent, session.selected == 0,
-               !["ask ai ","plan "].contains(where:text.lowercased().hasPrefix) {
-                if autoAgent && session.service == .local && session.mode == .execute && !Policy.privateText(text) {
-                    runScreenTask(.goal(text))
-                } else {
-                    session.status = "Try Ask AI for a question or Agent followed by a screen task."
+            if case .ask = intent, session.selected == 0 {
+                guard autoAgent || !session.live || text.lowercased().hasPrefix("ask ai ") else {
+                    session.status = "Start a model request with Agent."
+                    return
                 }
+                if session.voice.streaming { session.voice.cancel() }
+                requestText(text)
                 return
             }
-            if session.live, case .input(.type,let line) = intent, session.selected == 0 {
-                guard focusedTyping && session.mode == .guide else {
-                    session.status = "Enable Live dictation in Voice settings and use Guide. Then click a text field and repeat Type."
-                    return
-                }
-                guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
-                    session.status = "Click the destination field and repeat Type."
-                    return
-                }
-                session.run("Inserting draft") { try await FocusedDictation.insert(line,target:pid) }
+            if case .input(.type,let line) = intent, session.selected == 0 {
+                typeIntoTarget(line,app:session.targetApp)
                 return
             }
             if session.live, case .input = intent, session.selected == 0 {

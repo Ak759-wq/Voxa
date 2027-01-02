@@ -6,7 +6,7 @@ import AVFoundation
 @main @MainActor struct Voxa: App {
     @StateObject private var session = Session()
     var body: some Scene {
-        Window("VOXA 0.7.6",id:"main") {
+        Window("VOXA 0.8.0",id:"main") {
             Panel(session:session)
                 .frame(minWidth:session.compact ? 448 : 640,idealWidth:session.compact ? 470 : 740,minHeight:session.compact ? 120 : 565,idealHeight:session.compact ? 124 : 780)
                 .background(FloatingStyle(compact:session.compact,session:session))
@@ -50,6 +50,16 @@ import AVFoundation
     @Published var topic: String = ""
     @Published var previous: Bool = false
     @Published var testing: Bool = false
+    private var lastApp: NSRunningApplication?
+    var targetApp: NSRunningApplication? {
+        if let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() { return app }
+        return lastApp
+    }
+    var memory: [String] = []
+    func remember(_ goal:String, _ result:String) {
+        guard !Policy.privateText(goal), !Policy.privateText(result) else { return }
+        memory = Array((memory + [String(goal.prefix(100)) + " → " + String(result.prefix(120))]).suffix(4))
+    }
     var appContext = AppContext()
     var browserContext = BrowserContext()
     var chromeTabID:String?
@@ -109,6 +119,13 @@ import AVFoundation
     private var task: Task<Void,Never>?
     private var observers = [NSObjectProtocol]()
     init() {
+        lastApp = NSWorkspace.shared.frontmostApplication.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
+        let center = NSWorkspace.shared.notificationCenter
+        observers.append(center.addObserver(forName:NSWorkspace.didActivateApplicationNotification,object:nil,queue:.main) { [weak self] event in
+            guard let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.processIdentifier != getpid(), app.activationPolicy == .regular else { return }
+            Task { @MainActor in self?.lastApp = app }
+        })
         for name in [Notification.Name.halt,NSApplication.willResignActiveNotification] {
             observers.append(NotificationCenter.default.addObserver(forName:name,object:nil,queue:.main) { [weak self] n in
                 Task { @MainActor in
@@ -182,6 +199,7 @@ import AVFoundation
         phase = "Ready"; status = "Voice cancelled"
     }
     func stop() {
+        memory.removeAll()
         pendingSend = nil
         cancelVoice()
         appContext = AppContext()
@@ -230,12 +248,14 @@ import AVFoundation
     @ObservedObject var session: Session
     @AppStorage("appControls.askBeforeQuit") var confirmQuit = AppPlan.askBeforeQuitDefault
     @AppStorage("voice.focused") var focusedTyping = false
+    @AppStorage("voice.whisper") var preferWhisper = true
+    @AppStorage("agent.steps") var stepBudget = 6
     @AppStorage("voice.auto") var autoRun = true
     @AppStorage("voice.legacy") var legacySpeech = false
     @AppStorage("voice.directServer") var directServer = false
     @AppStorage("voice.online") var onlineSpeech = false
     @AppStorage("voice.terms") var voiceTerms = ""
-    @AppStorage("voice.autoAgent") var autoAgent = false
+    @AppStorage("voice.autoAgent") var autoAgent = true
     @AppStorage("voice.echo") var reduceEcho = true
     @AppStorage("voice.longPauses") var longPauses = false
     @AppStorage("voice.locale") var language = "en-US"
@@ -273,43 +293,10 @@ import AVFoundation
             session.status = "Text request blocked. Use a shorter, non-sensitive prompt."
             return
         }
-        if session.service == .local { sendText(text) }
+        if session.service == .local { planGoal(text) }
         else { session.textReview = text; session.status = "Review text before sharing." }
     }
 
-    func sendText(_ text:String) {
-        let c = connection
-        let onlyFree = session.free
-        session.run("Thinking") {
-            _ = try c.request(question:text,jpeg:nil,planning:true)
-            var catalog:[String] = []
-            if c.service == .router && onlyFree { catalog = try await Catalog.router() }
-            if c.service == .local {
-                do {
-                    let installed = try await Catalog.local()
-                    guard installed.contains(c.model) else { throw Issue("Choose an installed local vision model in Settings.") }
-                } catch is URLError { throw Issue("Start Ollama or select a provider in Settings. No action ran.") }
-            }
-            try Task.checkCancellation()
-            try Policy.permit(c,free:onlyFree,catalog:catalog,count:count)
-            guard session.question == text, session.service == c.service, session.model == c.model,
-                  address == (c.service == .custom ? c.base : c.service.endpoint), session.free == onlyFree else {
-                throw Issue("Request changed. Please retry.")
-            }
-            if c.service != .local { let next = count + 1; day = today; attempts = next }
-            let result = try await c.plan(text)
-            try Task.checkCancellation()
-            guard session.question == text else { throw Issue("Discarded a stale reply.") }
-            switch result {
-            case .answer(let answer):
-                session.reply = Advice(answer:answer,x:nil,y:nil)
-                return "Text answer ready."
-            case .plan(let plan):
-                session.planReview = plan
-                return "Review proposed steps."
-            }
-        }
-    }
     func submit(_ test: Bool) {
         session.testing = test
         if !test && session.service != .local && session.compact {
@@ -775,9 +762,9 @@ import AVFoundation
     private var reviewedPanel: some View {
         panelContent.alert("Send text to " + session.service.rawValue + "?",isPresented:Binding(get:{ session.textReview != nil },set:{ if !$0 { session.textReview = nil } }),presenting:session.textReview) { text in
             Button("Cancel",role:.cancel) { session.status = "Text request cancelled." }
-            Button("Send text once") { session.textReview = nil; sendText(text) }
+            Button("Send text once") { session.textReview = nil; planGoal(text) }
         } message: { text in
-            Text(verbatim:[text, address, session.model, session.free ? "Free only" : "Charges may apply.", "No screenshot or audio. Proposed actions need review."].joined(separator:"\n"))
+            Text(verbatim:[text, address, session.model, session.free ? "Free only" : "Charges may apply.", "Text only. The model may open named apps, search YouTube or prepare a draft."].joined(separator:"\n"))
         }
         .alert("Send this WhatsApp message?",isPresented:Binding(get:{ session.pendingSend != nil },set:{ if !$0 { session.pendingSend = nil } }),presenting:session.pendingSend) { draft in
             Button("Keep draft",role:.cancel) { session.status = "Kept in WhatsApp." }

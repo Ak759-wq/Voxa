@@ -115,7 +115,7 @@ struct Silence: LocalizedError {
     private var ending = false
     private var completion: ((Result<String,Error>) -> Void)?
 
-    func start(locale: String, useLocal: Bool, allowServer: Bool, systemChoice: Bool = false, echo: Bool, hints:[String], longPauses:Bool, liveTurn:((String)->Void)?, partial: @escaping (String) -> Void,
+    func start(locale: String, useLocal: Bool, whisper: Bool = false, allowServer: Bool, systemChoice: Bool = false, echo: Bool, hints:[String], longPauses:Bool, liveTurn:((String)->Void)?, partial: @escaping (String) -> Void,
                ready: @escaping (Bool) -> Void, done: @escaping (Result<String,Error>) -> Void) {
         cancel()
         #if VOXA_SMOKE
@@ -126,6 +126,30 @@ struct Silence: LocalizedError {
         let ticket = generation
         completion = done
         setup = Task { @MainActor [self] in
+            if whisper, let liveTurn {
+                do {
+                    try await VoiceInput.requestMicrophone()
+                    try Task.checkCancellation()
+                    guard generation == ticket else { return }
+                    let recognizer = Whisper()
+                    modernCancel = { recognizer.cancel() }
+                    try recognizer.start(meter:meter,longPauses:longPauses,echo:echo,result:{ [weak self] words in
+                        guard self?.generation == ticket else { return }
+                        partial(words)
+                        liveTurn(words)
+                    },failure:{ [weak self] message in
+                        if self?.generation == ticket { self?.fail(message) }
+                    })
+                    streaming = true
+                    monitorInput(ticket)
+                    ready(true)
+                    return
+                } catch {
+                    guard generation == ticket, !Task.isCancelled else { return }
+                    modernCancel?()
+                    modernCancel = nil
+                }
+            }
             if useLocal {
                 #if compiler(>=6.2)
                 if #available(macOS 26.0, *) {
