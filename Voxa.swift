@@ -6,7 +6,7 @@ import AVFoundation
 @main @MainActor struct Voxa: App {
     @StateObject private var session = Session()
     var body: some Scene {
-        Window("VOXA 0.7.4",id:"main") {
+        Window("VOXA 0.7.5",id:"main") {
             Panel(session:session)
                 .frame(minWidth:session.compact ? 448 : 640,idealWidth:session.compact ? 470 : 740,minHeight:session.compact ? 120 : 565,idealHeight:session.compact ? 124 : 780)
                 .background(FloatingStyle(compact:session.compact,session:session))
@@ -232,8 +232,6 @@ import AVFoundation
     @AppStorage("voice.directServer") var directServer = false
     @AppStorage("voice.online") var onlineSpeech = false
     @AppStorage("voice.terms") var voiceTerms = ""
-    @AppStorage("voice.invocation") var requireInvocation = true
-    @AppStorage("voice.autoAgent") var autoAgent = false
     @AppStorage("voice.echo") var reduceEcho = true
     @AppStorage("voice.longPauses") var longPauses = false
     @AppStorage("voice.locale") var language = "en-US"
@@ -554,7 +552,7 @@ import AVFoundation
                 Button { session.pointer.locate() } label: {
                     Image(systemName:"cursorarrow.rays").foregroundStyle(Ink.text).font(.system(size:15,weight:.medium))
                 }.buttonStyle(.plain).accessibilityLabel("Show pointer").help("Show pointer at your mouse")
-                TextField(session.live && !session.directLive && requireInvocation ? "Say Hey Voxa, then a command" : "Speak or type",text:$session.question)
+                TextField("Speak or type",text:$session.question)
                     .font(.system(size:13,weight:.medium)).textFieldStyle(.plain)
                     .disabled(session.busy || session.listening)
                     .padding(.horizontal,9).padding(.vertical,6)
@@ -573,7 +571,7 @@ import AVFoundation
                         Button("Direct") {
                             session.endLive()
                             startLive(direct:true)
-                        }.help("Switch to Apple Speech without a wake phrase. Use headphones.")
+                        }.help("Switch to Apple Speech with echo reduction off. Use headphones.")
                     }
                     Button("Edit") {
                         let captured = session.question
@@ -607,10 +605,10 @@ import AVFoundation
                 if session.busy { ProgressView().controlSize(.mini) }
                 else if session.listening && session.phase == "Listening" {
                     TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                        Text(session.voice.inputStatus).foregroundStyle(Ink.text)
+                        Text(session.voice.inputStatus == "No input" ? "Waiting for mic" : session.voice.inputStatus + " · Listening").foregroundStyle(Ink.text)
                     }
                 }
-                if session.listening || session.busy {
+                if session.busy || (session.listening && session.phase != "Listening") {
                     Text(session.listening && session.busy ? "Live · " + session.phase : session.phase).bold().foregroundStyle(Ink.text).lineLimit(1)
                 }
                 matchAppButton

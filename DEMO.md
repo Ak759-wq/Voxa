@@ -1,5 +1,5 @@
 # Voxa · Hackathon demo
-**0.7.0 | Swift for macOS | Local speech and desktop actions**
+**0.7.5 | Swift for macOS | Local speech and desktop actions**
 
 Voxa turns spoken or typed commands into actions on a Mac. It remembers recent apps and browser context, uses a local command parser for common tasks and validates the target before acting. Cloud planning is optional. The core demo needs no API key.
 
@@ -8,16 +8,16 @@ Voxa turns spoken or typed commands into actions on a Mac. It remembers recent a
 Requires a Mac, Apple Command Line Tools and macOS 14 or newer. Continuous on-device speech needs macOS 26, a current SDK and Swift 6.2 or newer. The archive is source. Quit Voxa using Command-Q and extract the ZIP into Downloads.
 
 ```bash
-cd ~/Downloads/Voxa-0.7.0
+cd ~/Downloads/Voxa-0.7.5
 bash Install.command
 ```
 
 The installer checks the app source and runs logic tests before replacing an older build. It keeps the previous app as a hidden backup under ~/Applications. If macOS asks, grant permissions to ~/Applications/Voxa.app and reopen it. Screen Recording permits capture. Accessibility permits supported actions. Chrome Automation is separate. The Chrome helper is optional.
 
 1. Choose your headset or built-in microphone in System Settings → Sound → Input. Avoid a virtual device that mixes speaker sound. Use headphones in a noisy demo space.
-2. In Voxa → Settings → Voice, choose the closest supported language and prepare local speech. Keep “Require Hey Voxa” enabled. Leave legacy speech off when local speech is available. If your audio device cannot use echo reduction, switch that option off and use headphones.
+2. In Voxa → Settings → Voice, choose the closest supported language and prepare local speech. Leave legacy speech off when local speech is available. If your audio device cannot use echo reduction, switch that option off and use headphones.
 3. Turn on Ask before quitting apps. Use a non-sensitive document. Leave the floating window picker at Choose window. Choose Guide for pointing or Execute for supported navigation. Start live and click into the app to demonstrate.
-4. Speak **Hey Voxa** at the beginning of every live command. Use a short pause between turns. Other people or a recording saying the phrase can still trigger it. Use End live and Talk once for manual control. Stop cancels work that has not already been dispatched.
+4. Speak commands directly with a short pause between turns. Use headphones to reduce accidental triggers. Use End live and Talk once for manual control. Stop cancels work that has not already been dispatched.
 
 ## A one-minute demo without an extension or model
 
@@ -25,23 +25,23 @@ Open this guide as a document with headings visible in a scrollable Mac window. 
 
 | Say | What to check |
 |---|---|
-| Hey Voxa, check screen | The bar shows the front app and number of text regions recognized locally. |
-| Hey Voxa, scroll down | Voxa sends a scroll and compares text before and after. |
-| Hey Voxa, scroll up | The document moves back if the app accepts the scroll. |
-| Hey Voxa, find on screen Architecture and references | It searches for that exact visible label and can scroll down three times. Use a standalone heading rendered without Markdown symbols. |
-| Hey Voxa, open Settings | System Settings opens. |
-| Hey Voxa, open Privacy and Security | The recent app supplies context for the pane request. |
-| Hey Voxa, stop listening | Live mode ends. |
+| check screen | The bar shows the front app and number of text regions recognized locally. |
+| scroll down | Voxa sends a scroll and compares text before and after. |
+| scroll up | The document moves back if the app accepts the scroll. |
+| find on screen Architecture and references | It searches for that exact visible label and can scroll down three times. Use a standalone heading rendered without Markdown symbols. |
+| open Settings | System Settings opens. |
+| open Privacy and Security | The recent app supplies context for the pane request. |
+| stop listening | Live mode ends. |
 
-If speech fails, use Edit to switch to the keyboard for app commands. Front-window actions require the target app to be active. For WhatsApp drafts, see EXECUTION.md. The wake phrase applies there too.
+If speech fails, use Edit to switch to the keyboard for app commands. Front-window actions require the target app to be active. For WhatsApp drafts, see EXECUTION.md.
 
 ## Optional local vision agent
 
-With Ollama running and an installed local vision model selected under Model, choose Execute before starting live. Use a non-sensitive window. Say **Hey Voxa, agent find the overview and point to it**. Only this explicit Agent path sends successive window images to the local Ollama endpoint. It can scroll, point, press supported navigation controls and report a model answer. It checks focus, window identity and visible text between steps. It stops after three actions, an ambiguous target, an unsupported action or no observed text change. Dynamic pages can trigger a stop. Model answers can be mistaken. It cannot send messages, buy items, type arbitrary text or complete unrestricted tasks. No model download is included.
+With Ollama running and an installed local vision model selected under Model, choose Execute before starting live. Use a non-sensitive window. Say **agent find the overview and point to it**. The Agent path and optional local vision fallback send successive window images to the local Ollama endpoint. It can scroll, point, press supported navigation controls and report a model answer. It checks focus, window identity and visible text between steps. It stops after three actions, an ambiguous target, an unsupported action or no observed text change. Dynamic pages can trigger a stop. Model answers can be mistaken. It cannot send messages, buy items, type arbitrary text or complete unrestricted tasks. No model download is included.
 
 ## Optional Chrome video demo
 
-With a regular YouTube watch page in front in Chrome, say **Hey Voxa, pause the video** and **Hey Voxa, resume**. The native fallback requires matching accessible player controls. If Chrome hides those controls, use the optional reader by running `bash Bridge/Enable.command`. Reload extension 1.4.0 in chrome://extensions or use Developer mode → Load unpacked and select ~/Library/Application Support/Voxa/YouTube. Refresh YouTube. Run `bash Check-YouTube.command` on a results page to test the reader. Browser autoplay rules and ads can interrupt this demonstration.
+With a regular YouTube watch page in front in Chrome, say **pause the video** and **resume**. The native fallback requires matching accessible player controls. If Chrome hides those controls, use the optional reader by running `bash Bridge/Enable.command`. Reload extension 1.4.0 in chrome://extensions or use Developer mode → Load unpacked and select ~/Library/Application Support/Voxa/YouTube. Refresh YouTube. Run `bash Check-YouTube.command` on a results page to test the reader. Browser autoplay rules and ads can interrupt this demonstration.
 
 ## Architecture and references
 

@@ -55,7 +55,7 @@ struct PageLink {
 
 enum SpeechHints {
     static func list(_ raw:String) -> [String] {
-        var hints = ["Hey Voxa","Hey Voxa pause the video","Hey Voxa scroll down"] + SpokenApp.vocabulary
+        var hints = ["Pause the video","Scroll down"] + SpokenApp.vocabulary
         for part in raw.split(separator:",") {
             let term = part.trimmingCharacters(in:.whitespacesAndNewlines)
             if !term.isEmpty && term.count <= 48 && !Policy.privateText(term) && !hints.contains(term) && hints.count < 80 {

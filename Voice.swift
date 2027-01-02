@@ -105,6 +105,7 @@ struct Silence: LocalizedError {
     private var meter = TurnMeter()
     var inputStatus: String { meter.inputStatus(at: ProcessInfo.processInfo.systemUptime) }
     private var pause: Task<Void,Never>?
+    private var inputWatch: Task<Void,Never>?
     private var limit: Task<Void,Never>?
     private var last = ""
     private var ending = false
@@ -144,6 +145,7 @@ struct Silence: LocalizedError {
                         guard generation == ticket else { return }
                         modernFinish = { local.finish(failure) }
                         streaming = liveTurn != nil
+                        monitorInput(ticket)
                         ready(true)
                         if liveTurn == nil { startLimit() }
                     } catch { if generation == ticket { fail(error.localizedDescription) } }
@@ -199,6 +201,7 @@ struct Silence: LocalizedError {
             do {
                 engine.prepare()
                 try engine.start()
+                monitorInput(ticket)
                 ready(local)
                 startLimit()
             } catch { fail("Cannot start microphone. " + error.localizedDescription) }
@@ -218,6 +221,20 @@ struct Silence: LocalizedError {
                 if Task.isCancelled { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 if !activity.waiting(at:now,sinceChange:now-changed) { self?.finish(); return }
+            }
+        }
+    }
+    private func monitorInput(_ ticket: UUID) {
+        inputWatch = Task { @MainActor [weak self] in
+            var missed = 0
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard let self, self.generation == ticket, !self.ending else { return }
+                missed = self.inputStatus == "No input" ? missed + 1 : 0
+                if missed >= 6 {
+                    self.fail("No microphone audio. Select a working microphone in System Settings → Sound → Input, then restart Live.")
+                    return
+                }
             }
         }
     }
@@ -271,6 +288,8 @@ struct Silence: LocalizedError {
         callback?(.failure(Issue(message)))
     }
     func cancel() {
+        inputWatch?.cancel()
+        inputWatch = nil
         streaming = false
         generation = UUID()
         modernCancel?()

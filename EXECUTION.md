@@ -1,6 +1,6 @@
 # Voxa 0.7.0 · Execution review
 
-In Live mode, prefix all spoken examples below with **Hey Voxa**. The optional extension is only for YouTube.
+In Live mode, speak each command directly. The optional extension is only for YouTube.
 
 The reported “No matching browser document” message came from the Accessibility fallback. Voxa reached it because the Chrome reader had not supplied a usable result. The screenshot proves recognition succeeded. It cannot tell us whether the extension was installed, the native process launched or the page was ready.
 

@@ -17,12 +17,6 @@ import Foundation
     func resolve(_ words:String) throws -> LocalRoute {
         try LocalRoute.resolve(words,context:context,recent:.chrome,now:10,foreground:.chrome)
     }
-    for speech in ["pause the video","Open Chrome","The narrator says hey Voxa open Chrome","Hey Voxa","Hey Voxaium, stop"] {
-        precondition(LiveInvocation.command(speech,required:true) == nil)
-    }
-    precondition(LiveInvocation.command("Hey, Ether! Type Hello World",required:true) == "Type Hello World")
-    precondition(LiveInvocation.command("Hey Vox A, open Settings",required:true) == "open Settings")
-    precondition(LiveInvocation.command("Hey Voxa, scroll down",required:true) == "scroll down")
     precondition(ScreenTask.parse("Scroll down") == .scroll(true))
     precondition(ScreenTask.parse("Scroll up") == .scroll(false))
     precondition(ScreenTask.parse("Find on screen Library") == .find("library"))
@@ -36,7 +30,7 @@ import Foundation
     do { _ = try AgentStep.parse(#"{"action":"send","label":"Search"}"#); fatalError() } catch is Issue {}
     guard case .pauseYouTube = try resolve("Pause the video."), case .resumeYouTube = try resolve("Resume"),
           case .checkScreen = try resolve("Check screen") else { fatalError() }
-    print("Invocation gate, screen routing, unique targets, agent actions and media intents passed.")
+    print("Screen routing, unique targets, agent actions and media intents passed.")
     guard case .web(let yt) = try resolve("Open YT") else { fatalError("YT") }
     context.record(yt,at:9)
     for request in ["Open the first link","Click on the first link.","Open first result"] {

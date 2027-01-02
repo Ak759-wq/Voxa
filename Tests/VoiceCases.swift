@@ -22,13 +22,13 @@ func voiceCases() {
     precondition(ListeningGate.next(active:true,visible:true,reviewing:false,working:false,pendingWindow:true) == .wait)
     precondition(ListeningGate.next(active:true,visible:true,reviewing:false,working:false,pendingWindow:false) == .listen)
     for app in QuickApp.allCases {
-        precondition(Intent.parse("Hey Voxa, could you please open the " + app.rawValue + " app?") == .open(app))
+        precondition(Intent.parse("Could you please open the " + app.rawValue + " app?") == .open(app))
     }
     print("Window wait/resume and all \(QuickApp.allCases.count) polite app requests passed")
     let cases: [(String,Intent)] = [
         ("Open Chrome, please.",.open(.chrome)), ("Show pointer!",.pointer),
         ("Where is my cursor?",.pointer), ("Please switch to Calendar.",.open(.calendar)),
-        ("Hey Ether, open up WhatsApp.",.open(.whatsapp)), ("Can you open VS Code?",.open(.code)),
+        ("Open up WhatsApp.",.open(.whatsapp)), ("Can you open VS Code?",.open(.code)),
         ("Please open Calculator then Mail.",.ask), ("Don't open Notes",.ask),
         ("Please click Next",.input(.click,"")), ("Could you scroll down?",.input(.down,"")),
         ("Open Calculator.",.open(.calculator)), ("open text edit",.open(.text)),

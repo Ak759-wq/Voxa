@@ -18,7 +18,7 @@ extension Panel {
         session.directLive = direct
         session.live = true
         session.question = ""
-        session.status = !direct && requireInvocation ? "Say Hey Voxa before each command." : "Starting hands-free…"
+        session.status = "Starting hands-free…"
         session.nextListen?.cancel()
         // One coordinator owns the whole session. No recursive rearming from callbacks.
         session.nextListen = Task { @MainActor in
@@ -122,30 +122,20 @@ extension Panel {
         session.reply = nil
         session.status = useLocal ? "Preparing on-device speech. The first start may download language files…" : "Connecting to Apple Speech…"
         let direct = session.live && session.directLive
-        let gated = session.live && !direct && requireInvocation
         let modern = useLocal && !direct
         if direct { session.status = "Allow Microphone and Speech Recognition for Direct live." }
         let handler: ((String)->Void)? = session.live && modern ? { transcript in
-            guard let words = LiveInvocation.command(transcript,required:gated) else {
-                if !session.busy { session.status = "Wake phrase missed · Heard “" + String(transcript.prefix(48)) + "”" }; return
-            }
-            receiveLive(words)
+            receiveLive(transcript)
         } : nil
         var recognizerStarted = false
         session.voice.start(locale:language,useLocal:modern,allowServer:!direct && onlineSpeech,systemChoice:direct && directServer,echo:session.live && !direct && reduceEcho,hints:SpeechHints.list(voiceTerms),longPauses:longPauses,liveTurn:handler,partial:{ text in
-            let visible = gated ? LiveInvocation.command(text,required:true) : Optional(text)
-            if gated && visible == nil && !session.busy && !text.isEmpty {
-                session.status = "Waiting for Hey Voxa · Heard “" + String(text.prefix(48)) + "”"
-            }
-            if !session.busy, let visible {
-                session.question = visible
-            }
+            if !session.busy { session.question = text }
         },ready:{ local in
             recognizerStarted = session.live
             if modern { session.preparedLanguage = language }
             session.phase = "Listening"
             if direct { session.status = local ? "Direct live · On device" : "Direct live · Apple online speech allowed" }
-            else if session.live { session.status = gated ? "Listening · Say Hey Voxa, then your command." : "Listening for a command." }
+            else if session.live { session.status = "Say a command, then pause." }
             else { session.status = local ? "Listening on this Mac · Pause to finish" : "Listening with Apple Speech · Pause to finish" }
         },done:{ result in
             session.listening = false
@@ -168,8 +158,7 @@ extension Panel {
                 session.endLive()
                 session.status = error.localizedDescription + (modern ? " Expand and try Direct live." : "")
             case .success(let transcript):
-                guard let words = gated ? LiveInvocation.command(transcript,required:true) : Optional(transcript) else { session.status = "Wake phrase missed · Heard “" + String(transcript.prefix(48)) + "”"; return }
-                session.question = words
+                session.question = transcript
                 session.status = "Transcript ready. Edit it or press Run."
                 if session.live || autoRun { runCommand() }
             }
@@ -654,9 +643,8 @@ extension Panel {
     var voiceOptions: some View {
         VStack(alignment:.leading,spacing:12) {
             SectionTitle("Voice commands","waveform")
-            Toggle("Require “Hey Voxa” before every live command",isOn:$requireInvocation)
             Toggle("Reduce speaker echo during Live",isOn:$reduceEcho)
-            Text("Use your Mac microphone or a headset. The phrase filters transcripts, but anyone saying it can trigger actions. Use Talk once for manual control.").font(.caption).foregroundStyle(.secondary)
+            Text("Use your Mac microphone or a headset. Speech from videos or nearby people can trigger actions. Use Talk once for manual control.").font(.caption).foregroundStyle(.secondary)
             Text("Front window commands").font(.headline)
             Text("With no window selected, try Check screen, Scroll down, or Find on screen followed by a label. Execute enables supported navigation clicks. Agent followed by a goal uses up to three actions with local Ollama vision.").font(.caption).foregroundStyle(.secondary)
             Toggle("Use local vision for unmatched live requests",isOn:$autoAgent)
@@ -764,7 +752,7 @@ extension Panel {
                 HStack {
                     Button("Direct live") { startLive(direct:true) }
                         .disabled(session.busy)
-                    Text("Apple Speech without a wake phrase. Use headphones to avoid commands from speakers.")
+                    Text("Apple Speech with echo reduction off. Use headphones to avoid commands from speakers.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

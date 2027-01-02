@@ -96,7 +96,7 @@ enum Intent: Equatable {
     case open(QuickApp), agenda(String), input(GestureKind,String), ask, stop, settings, pointer
     static func normalized(_ lower:String) -> String {
         var phrase = lower.split(whereSeparator:{ $0.isWhitespace || $0 == "," }).joined(separator:" ")
-        for prefix in ["hey voxa ","hey ether ","voxa ","ether ","can you ","could you ","would you ","please "] where phrase.hasPrefix(prefix) {
+        for prefix in ["can you ","could you ","would you ","please "] where phrase.hasPrefix(prefix) {
             phrase.removeFirst(prefix.count)
         }
         if phrase.hasSuffix(" please") { phrase.removeLast(7) }

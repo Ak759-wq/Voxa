@@ -207,8 +207,7 @@ struct LiveSegments {
             let video = ["play first video","play the first video","open first video","open the first video"].contains(next)
             let startsSearch = next.hasPrefix("search ") && next.count > 7
             let nextSite = ["open youtube","open you tube","open yt"].contains(next)
-            if (LiveInvocation.command(text,required:true) != nil && !first.hasPrefix("type ")) ||
-               (browser && (video || startsSearch || nextSite)) || (search && video) ||
+            if (browser && (video || startsSearch || nextSite)) || (search && video) ||
                (["open settings","open system settings"].contains(first) && SettingsPane.resolve(next,inSettings:true) != nil) {
                 previous = committed
                 self = LiveSegments()
@@ -308,16 +307,5 @@ struct NextCommand {
                 }
             }
         },onCancel:{ Task { @MainActor in gate.finish(.failure(CancellationError())) } })
-    }
-}
-
-// Match only a leading invocation. Preserve case and punctuation in dictated text.
-enum LiveInvocation {
-    static func command(_ transcript:String, required:Bool) -> String? {
-        var words = transcript.trimmingCharacters(in:.whitespacesAndNewlines)
-        if let prefix = words.range(of:#"(?i)^hey[\s,]+(?:voxa|vox[ -]+(?:a|uh)|aether|ether|æther)[\s,.!?:–—-]+"#,options:.regularExpression) {
-            words.removeSubrange(prefix)
-        } else if required { return nil }
-        return words.isEmpty ? nil : words
     }
 }

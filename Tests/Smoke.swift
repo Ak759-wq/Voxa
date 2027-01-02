@@ -55,7 +55,7 @@ import AudioToolbox
         print("Four-channel PCM retained sound in both speech paths")
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
-            Panel(session: session).startLive(direct: true)
+            Panel(session: session).startLive()
             var lastStatus = ""
             for _ in 0..<250 {
                 try? await Task.sleep(for: .milliseconds(100))

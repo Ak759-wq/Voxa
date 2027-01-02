@@ -16,10 +16,10 @@ Voxa is a Swift desktop assistant with a floating command bar. It can open apps,
 | Mode | How to use it |
 | --- | --- |
 | Talk once | Speak one command. Turn off Run after I pause to edit the transcript first. |
-| Start live | By default say “Hey Voxa” before each command. Settings has separate wake phrase and echo reduction switches. On supported macOS 26 systems, the first run can download on-device language assets. |
+| Start live | Speak commands directly. Echo reduction is configurable. On supported macOS 26 systems, the first run can download on-device language assets. |
 | Direct live | Speak without a wake phrase. This mode uses Apple Speech and skips echo processing. Other voices and videos can trigger actions. Apple online recognition requires opt-in and may send audio to Apple. |
 
-The bar reports **No input** when audio buffers stop, **Quiet** for low signal and **Sound** for activity. Sound alone does not identify a speaker or confirm transcription. If you get sound without words, compare **Test microphone** with **Test Direct live speech**. Check the selected language and read the speech error shown in Settings. If the wake phrase is missed, the bar may display a short part of the speech it heard.
+The bar reports **Waiting for mic** when audio buffers stop, **Quiet** for low signal and **Sound** for activity. Sound alone does not identify a speaker or confirm transcription. If you get sound without words, compare **Test microphone** with **Test Direct live speech**. Check the selected language and read the speech error shown in Settings. Live retries a stalled microphone once before reporting an input failure.
 
 ## Screen and browser commands
 
