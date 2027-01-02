@@ -567,7 +567,11 @@ extension Panel {
         case .ask, .input:
             if session.live, case .ask = intent, session.selected == 0,
                !["ask ai ","plan "].contains(where:text.lowercased().hasPrefix) {
-                session.status = "Unrecognized command. Listening again. Say Ask AI for a question."
+                if autoAgent && session.service == .local && session.mode == .execute && !Policy.privateText(text) {
+                    runScreenTask(.goal(text))
+                } else {
+                    session.status = "Try Ask AI for a question or Agent followed by a screen task."
+                }
                 return
             }
             if session.live, case .input(.type,let line) = intent, session.selected == 0 {
@@ -655,6 +659,8 @@ extension Panel {
             Text("Use your Mac microphone or a headset. The phrase filters transcripts, but anyone saying it can trigger actions. Use Talk once for manual control.").font(.caption).foregroundStyle(.secondary)
             Text("Front window commands").font(.headline)
             Text("With no window selected, try Check screen, Scroll down, or Find on screen followed by a label. Execute enables supported navigation clicks. Agent followed by a goal uses up to three actions with local Ollama vision.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Use local vision for unmatched live requests",isOn:$autoAgent)
+            Text("In Execute with Ollama and no window selected, Voxa can read the front window and perform up to three navigation actions. Use headphones.").font(.caption)
             Toggle("Live dictation into the focused field",isOn:$focusedTyping)
             Text("In Guide with no window selected, click a field in WhatsApp, TextEdit, Notes or a supported browser and say Type followed by one line. Inserts immediately without pressing Return. Websites can see text you insert.").font(.caption).foregroundStyle(.secondary)
             Button("Forget app shortcuts") {

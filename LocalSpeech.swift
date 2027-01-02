@@ -41,6 +41,7 @@ private final class MicrophonePipe: @unchecked Sendable {
             throw Issue("Check the input device under System Settings → Sound.")
         }
         output = target
+        MicChannels.map(conversion)
         converter = conversion
         converter.primeMethod = .none
         continuation = stream
@@ -48,7 +49,6 @@ private final class MicrophonePipe: @unchecked Sendable {
     // The input tap is serial. Each converted buffer is consumed exactly once.
     func attach(_ node: AVAudioInputNode, format: AVAudioFormat, meter:TurnMeter, fail: @escaping @Sendable () -> Void) {
         node.installTap(onBus:0,bufferSize:2048,format:format) { [self] source,_ in
-            meter.observe(source)
             let size = ceil(Double(source.frameLength)*output.sampleRate/format.sampleRate)+64
             guard let buffer = AVAudioPCMBuffer(pcmFormat:output,frameCapacity:AVAudioFrameCount(size)) else {
                 fail(); return
@@ -63,6 +63,7 @@ private final class MicrophonePipe: @unchecked Sendable {
             }
             guard status != .error && error == nil else { fail(); return }
             if buffer.frameLength > 0 {
+                meter.observe(buffer)
                 if case .dropped = continuation.yield(AnalyzerInput(buffer:buffer)) { fail() }
             }
         }

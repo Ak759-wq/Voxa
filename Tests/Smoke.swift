@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import AudioToolbox
 
 // Only the test binary replaces the microphone with final transcripts.
 // The real SwiftUI panel, live coordinator and macOS launcher run normally.
@@ -23,6 +25,34 @@ import AppKit
     static func run(_ session: Session) {
         guard !started else { return }
         started = true
+        let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | 4)!
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channelLayout: layout)
+        let input = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 2048)!
+        input.frameLength = 2048
+        for c in 0..<4 {
+            for i in 0..<2048 {
+                input.floatChannelData![c][i] = c == 0 ? Float(sin(Double(i) * 0.1)) * 0.2 : 0
+            }
+        }
+        let mono = MicChannels(format).prepare(input)
+        precondition(mono.format.channelCount == 1 && mono.floatChannelData![0][10] > 0.1)
+        let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: false)!
+        let converter = AVAudioConverter(from: format, to: output)!
+        MicChannels.map(converter)
+        let pcm = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: 800)!
+        var used = false
+        var error: NSError?
+        let status = converter.convert(to: pcm, error: &error) { _, flag in
+            if used { flag.pointee = .noDataNow; return nil }
+            used = true
+            flag.pointee = .haveData
+            return input
+        }
+        precondition(status != .error && pcm.frameLength > 0)
+        let meter = TurnMeter()
+        meter.observe(pcm)
+        precondition(meter.inputStatus(at:ProcessInfo.processInfo.systemUptime) == "Sound")
+        print("Four-channel PCM retained sound in both speech paths")
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             Panel(session: session).startLive(direct: true)

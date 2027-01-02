@@ -1,16 +1,54 @@
 import AVFoundation
 import Speech
+import AudioToolbox
+
+// Hardware with discrete channels may have no defined downmix to mono.
+// Preserve the mic channel measured by the input meter on these devices.
+struct MicChannels {
+    private let mono: AVAudioFormat?
+    init(_ format: AVAudioFormat) {
+        let discrete = format.channelLayout?.layoutTag == (kAudioChannelLayoutTag_DiscreteInOrder | format.channelCount)
+        if format.channelCount > 1, discrete || format.channelLayout == nil,
+           format.commonFormat == .pcmFormatFloat32, !format.isInterleaved {
+            mono = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1)
+        } else {
+            mono = nil
+        }
+    }
+    func prepare(_ input: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+        guard let mono, input.frameLength > 0, let source = input.floatChannelData?[0],
+              let result = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: input.frameLength),
+              let dest = result.floatChannelData?[0] else { return input }
+        result.frameLength = input.frameLength
+        dest.update(from: source, count: Int(input.frameLength))
+        return result
+    }
+    static func map(_ converter: AVAudioConverter) {
+        let input = converter.inputFormat
+        let discrete = input.channelLayout?.layoutTag == (kAudioChannelLayoutTag_DiscreteInOrder | input.channelCount)
+        if converter.outputFormat.channelCount == 1, input.channelCount > 1, discrete || input.channelLayout == nil {
+            converter.channelMap = [0]
+        }
+    }
+}
 import Foundation
 
 extension TurnMeter {
     func observe(_ buffer:AVAudioPCMBuffer) {
-        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
         let count = Int(buffer.frameLength)
-        var sum:Double = 0
-        for index in 0..<count {
-            let value = Double(samples[index])
-            sum += value * value
-        }
+        guard count > 0 else { return }
+        var sum: Double = 0
+        if let samples = buffer.floatChannelData?[0] {
+            for index in 0..<count {
+                let value = Double(samples[index])
+                sum += value * value
+            }
+        } else if let samples = buffer.int16ChannelData?[0] {
+            for index in 0..<count {
+                let value = Double(samples[index]) / 32768
+                sum += value * value
+            }
+        } else { return }
         sample(rms:(sum/Double(count)).squareRoot(),at:ProcessInfo.processInfo.systemUptime)
     }
 }
@@ -18,7 +56,12 @@ extension TurnMeter {
 // Keep the audio render callback outside the main actor. It only forwards PCM buffers.
 private func connectMicrophone(_ input: AVAudioInputNode, format: AVAudioFormat, meter:TurnMeter,
                                request: SFSpeechAudioBufferRecognitionRequest) {
-    input.installTap(onBus:0,bufferSize:1024,format:format) { buffer,_ in meter.observe(buffer); request.append(buffer) }
+    let channels = MicChannels(format)
+    input.installTap(onBus:0,bufferSize:1024,format:format) { buffer,_ in
+        let samples = channels.prepare(buffer)
+        meter.observe(samples)
+        request.append(samples)
+    }
 }
 
 struct IncompleteSpeech: LocalizedError {
