@@ -104,7 +104,26 @@ import Foundation
     let units = try DictationRule.chunks(multilingual)
     precondition(units.allSatisfy{$0.count <= 16} && units.map{String(decoding:$0,as:UTF16.self)}.joined() == multilingual)
     print("WhatsApp variants, secure fields, Return rejection and Unicode chunks passed.")
+    for id in ["com.google.antigravity", "com.google.antigravity-ide"] {
+        precondition(DictationRule.allows("Summarize this",bundle:id,role:"AXTextArea",secure:false))
+        precondition(!DictationRule.allows("Hello",bundle:id,role:"AXSearchField",secure:false))
+        precondition(!DictationRule.allows("Hello",bundle:id,role:"AXTextArea",secure:true))
+    }
+    precondition(ChatRequest.parse("Send a WhatsApp message to Alex Kim saying See you at five.") ==
+        ChatRequest(name:"Alex Kim",body:"See you at five.",send:true))
+    precondition(ChatRequest.parse("Message Alex on WhatsApp saying Hello") ==
+        ChatRequest(name:"Alex",body:"Hello",send:false))
+    precondition(ChatRequest.parse("Send Hi to Alex on WhatsApp") ==
+        ChatRequest(name:"Alex",body:"Hi",send:true))
+    precondition(ChatRequest.parse("Type send hi to Alex on WhatsApp") == nil)
+    precondition(ChatRequest.parse("Open WhatsApp") == nil)
     var retry = SpeechRetry()
+    precondition(retry.reconnectDelay(now:0) == 450)
+    precondition(retry.reconnectDelay(now:4) == 1000)
+    precondition(retry.reconnectDelay(now:9) == 2000)
+    precondition(retry.reconnectDelay(now:15) == nil)
+    precondition(retry.reconnectDelay(now:47) == 450)
+    print("Message routing, Antigravity field rules and microphone recovery passed.")
     precondition(!retry.allow(started:false,now:0))
     precondition(retry.allow(started:true,now:1))
     precondition(!retry.allow(started:true,now:3))

@@ -158,7 +158,11 @@ import ApplicationServices
               let bundle = app.bundleIdentifier else { throw Issue("Click an editable field outside Voxa and repeat Type.") }
         let owner = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(owner,0.2)
-        if bundle == "com.google.Chrome" { AXUIElementSetAttributeValue(owner,"AXManualAccessibility" as CFString,kCFBooleanTrue) }
+        let ide = QuickApp.antigravity.matches(bundle)
+        if bundle == "com.google.Chrome" || ide {
+            AXUIElementSetAttributeValue(owner,"AXManualAccessibility" as CFString,kCFBooleanTrue)
+            if ide { try await Task.sleep(for:.milliseconds(150)) }
+        }
         let unavailable = Issue("Click the message box or a regular editable field. Leave the caret there.")
         guard let field = DesktopAction.element(owner,"AXFocusedUIElement") else { throw unavailable }
         AXUIElementSetMessagingTimeout(field,0.2)
@@ -180,12 +184,17 @@ import ApplicationServices
             hasCaret = true
         }
         let initial = attr("AXValue") as? String
-        if QuickApp.whatsapp.matches(bundle) {
+        if QuickApp.whatsapp.matches(bundle) || ide {
+            let label = ide ? "Antigravity" : "WhatsApp"
+            let hint = ["AXTitle","AXDescription","AXPlaceholderValue"].compactMap { attr($0) as? String }.joined(separator:" ").lowercased()
+            guard !hint.contains("search"), !hint.contains("terminal"), !hint.contains("password") else {
+                throw Issue("Click the chat composer and repeat Type.")
+            }
             guard attr("AXSubrole") as? String != "AXSearchField",
                   (attr("AXEnabled") as? NSNumber)?.boolValue != false,
                   (attr("AXSelectedText") as? String ?? "").isEmpty,
                   hasCaret || initial == "" || (initial == nil && (attr("AXSelectedText") as? String) == "") else {
-                throw Issue("Click an empty WhatsApp message field. Check for selected text.")
+                throw Issue("Click an empty message field. Check for selected text.")
             }
             let events = try DictationRule.chunks(text)
             for units in events {
@@ -210,8 +219,8 @@ import ApplicationServices
             }
             try await Task.sleep(for:.milliseconds(120))
             if let before = initial, let after = attr("AXValue") as? String,
-               before != after && after.contains(text) { return "WhatsApp draft inserted. Review before sending." }
-            return "Check the WhatsApp draft. Insertion unverified. No Return key sent."
+               before != after && after.contains(text) { return label + " draft inserted." }
+            return "Check the draft in " + label + ". Insertion unverified."
         }
         guard direct, hasCaret, let selection = selectionValue,
               let before = initial, before.utf16.count <= 50000, range.location <= before.utf16.count
@@ -222,5 +231,162 @@ import ApplicationServices
               AXUIElementSetAttributeValue(field,"AXSelectedText" as CFString,text as CFString) == .success
         else { throw Issue("Focus changed or the field declined insertion.") }
         return attr("AXValue") as? String == expected ? "Inserted text in " + (app.localizedName ?? "the focused field") : "Insertion sent. Check the field before repeating."
+    }
+}
+
+@MainActor struct WhatsAppDraft {
+    let request: ChatRequest
+    let app: NSRunningApplication
+    let window: AXUIElement
+    let field: AXUIElement
+    let created: TimeInterval
+
+    private static func string(_ node: AXUIElement, _ key: String) -> String {
+        Training.attribute(node,key) as? String ?? ""
+    }
+    private static func labels(_ node: AXUIElement) -> [String] {
+        ["AXTitle","AXDescription","AXValue","AXPlaceholderValue"].map {
+            string(node,$0).trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+        }
+    }
+    private static func frame(_ node: AXUIElement) -> CGRect? {
+        guard let origin = Training.attribute(node,"AXPosition"),
+              let size = Training.attribute(node,"AXSize"),
+              CFGetTypeID(origin) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+        var p = CGPoint.zero
+        var s = CGSize.zero
+        guard AXValueGetValue(origin as! AXValue,.cgPoint,&p),
+              AXValueGetValue(size as! AXValue,.cgSize,&s) else { return nil }
+        return CGRect(origin:p,size:s)
+    }
+    private static func check(_ app: NSRunningApplication, _ window: AXUIElement) throws {
+        try Task.checkCancellation()
+        let owner = AXUIElementCreateApplication(app.processIdentifier)
+        guard app.isActive, !app.isTerminated, QuickApp.whatsapp.matches(app.bundleIdentifier ?? ""),
+              let current = DesktopAction.element(owner,"AXFocusedWindow"), CFEqual(current,window),
+              AXIsProcessTrusted() else { throw Issue("WhatsApp focus changed. Stopped.") }
+    }
+    private static func controls(_ window: AXUIElement) async throws -> [AXUIElement] {
+        var queue = [window]
+        var index = 0
+        while index < queue.count && index < 650 {
+            let item = queue[index]
+            index += 1
+            if index % 20 == 0 { try Task.checkCancellation(); await Task.yield() }
+            let role = string(item,"AXRole")
+            if ["AXStaticText","AXTextArea","AXTextField","AXImage"].contains(role) { continue }
+            if let children = (Training.attribute(item,"AXVisibleChildren") as? [AXUIElement])
+                ?? (Training.attribute(item,"AXChildren") as? [AXUIElement]) {
+                queue.append(contentsOf:children.prefix(80))
+            }
+        }
+        return Array(queue.prefix(650))
+    }
+    private static func header(_ nodes: [AXUIElement], _ bounds: CGRect, _ name: String) -> Bool {
+        nodes.contains { node in
+            guard let f = frame(node), f.midX > bounds.minX + bounds.width * 0.35,
+                  f.midY >= bounds.minY, f.midY < bounds.minY + 110,
+                  ["AXStaticText","AXButton","AXHeading"].contains(string(node,"AXRole")) else { return false }
+            return labels(node).contains(name.lowercased())
+        }
+    }
+    static func prepare(_ request: ChatRequest) async throws -> Self {
+        guard let app = NSWorkspace.shared.frontmostApplication, QuickApp.whatsapp.matches(app.bundleIdentifier ?? "") else {
+            throw Issue("Bring WhatsApp to the front.")
+        }
+        let owner = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(owner,0.25)
+        try await Task.sleep(for:.milliseconds(300))
+        guard let window = DesktopAction.element(owner,"AXFocusedWindow"), let bounds = frame(window) else {
+            throw Issue("Open the WhatsApp Chats window and try again.")
+        }
+        try check(app,window)
+        var nodes = try await controls(window)
+        if !header(nodes,bounds,request.name) {
+            let searches = nodes.filter { node in
+                let role = string(node,"AXRole")
+                return role == "AXSearchField" || (role == "AXTextField" &&
+                    (string(node,"AXSubrole") == "AXSearchField" || labels(node).contains(where:{ $0.contains("search") })))
+            }
+            try check(app,window)
+            guard searches.count == 1, let search = searches.first,
+                  let f = frame(search), f.midX < bounds.midX,
+                  AXUIElementSetAttributeValue(search,"AXFocused" as CFString,kCFBooleanTrue) == .success,
+                  AXUIElementSetAttributeValue(search,"AXValue" as CFString,request.name as CFString) == .success else {
+                throw Issue("Open the chat manually. Voxa could not verify the WhatsApp search field.")
+            }
+            try await Task.sleep(for:.milliseconds(650))
+            try check(app,window)
+            guard string(search,"AXValue").lowercased() == request.name.lowercased() else {
+                throw Issue("Chat search changed. Stopped.")
+            }
+            var matches: [AXUIElement] = []
+            for item in try await controls(window) {
+                guard let pos = frame(item), pos.midX < f.maxX, pos.midY > f.maxY,
+                      labels(item).contains(request.name.lowercased()) else { continue }
+                var row = item
+                for _ in 0..<6 {
+                    if ["AXRow","AXCell","AXButton"].contains(string(row,"AXRole")) {
+                        if !matches.contains(where:{ CFEqual($0,row) }) { matches.append(row) }
+                        break
+                    }
+                    guard let parent = DesktopAction.element(row,"AXParent") else { break }
+                    row = parent
+                }
+            }
+            try check(app,window)
+            guard matches.count == 1, let row = matches.first else {
+                throw Issue("No unique exact match. Open the intended WhatsApp chat and repeat the command.")
+            }
+            guard AXUIElementPerformAction(row,"AXPress" as CFString) == .success ||
+                    AXUIElementSetAttributeValue(row,"AXSelected" as CFString,kCFBooleanTrue) == .success else {
+                throw Issue("Select the WhatsApp search result manually.")
+            }
+            try await Task.sleep(for:.milliseconds(450))
+            nodes = try await controls(window)
+        }
+        try check(app,window)
+        guard header(nodes,bounds,request.name) else { throw Issue("Chat header did not match the requested name. Stopped.") }
+        let editors = nodes.filter { node in
+            guard ["AXTextArea","AXTextField"].contains(string(node,"AXRole")),
+                  string(node,"AXSubrole") != "AXSearchField", let f = frame(node) else { return false }
+            return f.midY > bounds.maxY - 110 && f.midX > bounds.midX && f.midY < bounds.maxY
+        }
+        guard editors.count == 1, let field = editors.first,
+              (Training.attribute(field,"AXValue") as? String) == "",
+              AXUIElementSetAttributeValue(field,"AXFocused" as CFString,kCFBooleanTrue) == .success,
+              let focused = DesktopAction.element(owner,"AXFocusedUIElement"), CFEqual(focused,field) else {
+            throw Issue("Check for an existing draft or click the empty WhatsApp composer.")
+        }
+        _ = try await FocusedDictation.insert(request.body,target:app.processIdentifier)
+        try check(app,window)
+        guard string(field,"AXValue") == request.body else { throw Issue("Check the WhatsApp draft before repeating. Nothing sent.") }
+        return Self(request:request,app:app,window:window,field:field,created:ProcessInfo.processInfo.systemUptime)
+    }
+    func send() async throws -> String {
+        guard request.send, ProcessInfo.processInfo.systemUptime - created < 45, !app.isTerminated else {
+            throw Issue("Send review expired. Check the draft.")
+        }
+        _ = app.activate(options:[])
+        try await Task.sleep(for:.milliseconds(300))
+        try Self.check(app,window)
+        let nodes = try await Self.controls(window)
+        guard let bounds = Self.frame(window), Self.header(nodes,bounds,request.name),
+              nodes.contains(where:{ CFEqual($0,field) }), let composer = Self.frame(field) else {
+            throw Issue("The chat changed. Kept the draft.")
+        }
+        let buttons = nodes.filter { node in
+            guard Self.string(node,"AXRole") == "AXButton", let f = Self.frame(node),
+                  abs(f.midY - composer.midY) < 45, f.midX > composer.midX else { return false }
+            return Self.labels(node).contains(where:{ ["send","send message"].contains($0) })
+        }
+        try Self.check(app,window)
+        guard buttons.count == 1, Self.string(field,"AXValue") == request.body,
+              AXUIElementPerformAction(buttons[0],"AXPress" as CFString) == .success else {
+            throw Issue("Could not verify the draft or Send button. Check WhatsApp.")
+        }
+        try await Task.sleep(for:.milliseconds(350))
+        return (Training.attribute(field,"AXValue") as? String) == "" ?
+            "Pressed Send and the composer cleared." : "Send requested. Check WhatsApp before retrying."
     }
 }

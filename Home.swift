@@ -15,6 +15,7 @@ extension Panel {
         session.home = true
         session.compact = true
         session.speechRetry = SpeechRetry()
+        session.reconnectAt = 0
         session.directLive = direct
         session.live = true
         session.question = ""
@@ -27,7 +28,8 @@ extension Panel {
                 try? await Task.sleep(for:.milliseconds(40))
                 guard !Task.isCancelled, session.live else { return }
                 let visible = session.compact && session.mainWindow?.isVisible == true && session.mainWindow?.isMiniaturized == false
-                let waiting = session.textReview != nil || session.planReview != nil || session.approval != nil || session.action != nil || session.confirmCloud
+                if ProcessInfo.processInfo.systemUptime < session.reconnectAt { continue }
+                let waiting = session.pendingSend != nil || session.textReview != nil || session.planReview != nil || session.approval != nil || session.action != nil || session.confirmCloud
                 if visible && session.listening && !session.busy && !waiting && !session.pendingWindow,
                    session.nextCommand.hasPending {
                     if let next = session.nextCommand.take(now:ProcessInfo.processInfo.systemUptime) {
@@ -80,7 +82,12 @@ extension Panel {
     func receiveLive(_ words:String,queued:Bool = false) {
         guard session.live, session.listening, session.compact, session.mainWindow?.isVisible == true,
               session.mainWindow?.isMiniaturized == false else { return }
+        if !queued { session.speechRetry = SpeechRetry() }
         if Intent.parse(words) == .stop { session.stop(); return }
+        if ChatRequest.parse(words) != nil && (session.busy || queued || session.nextCommand.hasPending) {
+            session.status = "Wait for the action to finish, then repeat the message."
+            return
+        }
         if case .input(.type,_) = Intent.parse(words), session.busy || queued || session.nextCommand.hasPending {
             session.status = "Wait for the current action, then repeat Type at the intended caret."
             return
@@ -94,7 +101,7 @@ extension Panel {
         session.question = words
         runCommand()
         guard session.live else { return }
-        let reviewing = session.planReview != nil || session.textReview != nil || session.pendingWindow || session.confirmCloud
+        let reviewing = session.pendingSend != nil || session.planReview != nil || session.textReview != nil || session.pendingWindow || session.confirmCloud
         if reviewing || session.settings || !session.compact || !session.voice.streaming {
             session.voice.cancel()
             session.nextCommand = NextCommand()
@@ -142,6 +149,19 @@ extension Panel {
             session.phase = "Ready"
             switch result {
             case .failure(let error):
+                if error is InputStall && session.live {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    session.nextCommand = NextCommand()
+                    session.question = ""
+                    if let delay = session.speechRetry.reconnectDelay(now:now) {
+                        session.reconnectAt = now + Double(delay) / 1000
+                        session.status = "Reconnecting microphone…"
+                    } else {
+                        session.endLive()
+                        session.status = error.localizedDescription
+                    }
+                    return
+                }
                 if error is Silence && session.live {
                     session.status = "Waiting for speech · Check Sound → Input if the microphone stays silent."
                     return
@@ -158,6 +178,7 @@ extension Panel {
                 session.endLive()
                 session.status = error.localizedDescription + (modern ? " Expand and try Direct live." : "")
             case .success(let transcript):
+                session.speechRetry = SpeechRetry()
                 session.question = transcript
                 session.status = "Transcript ready. Edit it or press Run."
                 if session.live || autoRun { runCommand() }
@@ -495,6 +516,24 @@ extension Panel {
         session.pendingWindow = false
         session.reply = nil
         let text = session.question
+        if let chat = ChatRequest.parse(text) {
+            if session.voice.streaming { session.voice.cancel() }
+            session.run("Opening WhatsApp") {
+                guard AXIsProcessTrusted(), !Policy.privateText(chat.name), !Policy.privateText(chat.body),
+                      chat.body.count <= 500, chat.body.rangeOfCharacter(from:.controlCharacters) == nil else {
+                    throw Issue("Check Accessibility and use a non-sensitive single-line message.")
+                }
+                _ = try await performAppStep(AppStep(.whatsapp))
+                let draft = try await WhatsAppDraft.prepare(chat)
+                if chat.send {
+                    session.pendingSend = draft
+                    NSApp.activate(ignoringOtherApps:true)
+                    return "Review the recipient and draft."
+                }
+                return "Draft ready in WhatsApp."
+            }
+            return
+        }
         session.unmatchedApp = nil
         let now = ProcessInfo.processInfo.systemUptime
         let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""

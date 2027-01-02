@@ -79,10 +79,36 @@ enum DictationRule {
     static func allows(_ text:String, bundle:String, role:String, secure:Bool) -> Bool {
         let apps = ["com.apple.TextEdit","com.apple.Notes","com.google.Chrome","com.apple.Safari",
                     "org.mozilla.firefox","com.apple.iWork.Pages","net.whatsapp.WhatsApp",Policy.fixture]
-        let chat = QuickApp.whatsapp.matches(bundle)
+        let chat = QuickApp.whatsapp.matches(bundle) || QuickApp.antigravity.matches(bundle)
         let roles = chat ? ["AXTextArea","AXTextField"] : ["AXTextArea","AXTextField","AXSearchField"]
         return (apps.contains(bundle) || chat) && roles.contains(role)
             && !secure && !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty
             && text.count <= 500 && !Policy.privateText(text) && text.rangeOfCharacter(from:.controlCharacters) == nil
+    }
+}
+
+struct ChatRequest: Equatable {
+    let name: String
+    let body: String
+    let send: Bool
+
+    static func parse(_ raw: String) -> ChatRequest? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let patterns = [
+            #"^(send|draft) (?:a )?(?:whats['’]?\s*app )?message to (.+?)(?:\s+(?:on|via) whats['’]?\s*app)?(?:\s+(?:saying|that says|with text)\s+|[:,]\s*)(.+)$"#,
+            #"^(send|draft) (?:a )?whats['’]?\s*app to (.+?)(?:\s+saying\s+|[:,]\s*)(.+)$"#,
+            #"^(message|whats['’]?\s*app) (.+?)(?:\s+on whats['’]?\s*app)?(?:\s+saying\s+|[:,]\s*)(.+)$"#,
+            #"^(send|draft) (.+?) to (.+?) on whats['’]?\s*app[.!?]?$"#
+        ]
+        for (index, pattern) in patterns.enumerated() {
+            guard let regex = try? NSRegularExpression(pattern:pattern,options:.caseInsensitive),
+                  let hit = regex.firstMatch(in:text,range:NSRange(text.startIndex...,in:text)) else { continue }
+            let source = text as NSString
+            let name = source.substring(with:hit.range(at:index == 3 ? 3 : 2)).trimmingCharacters(in:.whitespaces)
+            let body = source.substring(with:hit.range(at:index == 3 ? 2 : 3)).trimmingCharacters(in:.whitespaces)
+            guard !name.isEmpty, name.count <= 60, !body.isEmpty else { return nil }
+            return ChatRequest(name:name,body:body,send:source.substring(with:hit.range(at:1)).lowercased() == "send")
+        }
+        return nil
     }
 }

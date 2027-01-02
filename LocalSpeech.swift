@@ -195,6 +195,7 @@ private final class MicrophonePipe: @unchecked Sendable {
         if attached {
             engine.stop()
             engine.inputNode.removeTap(onBus:0)
+            engine.reset()
             attached = false
         }
         feed?.finish()

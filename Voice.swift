@@ -68,6 +68,10 @@ struct IncompleteSpeech: LocalizedError {
     var errorDescription:String? { "No final transcript received. Please repeat." }
 }
 
+struct InputStall: LocalizedError {
+    var errorDescription: String? { "Microphone stream stalled. Check Sound → Input or try Direct live." }
+}
+
 struct Silence: LocalizedError {
     var errorDescription: String? { "No speech detected. Check your input device and try again." }
 }
@@ -232,7 +236,9 @@ struct Silence: LocalizedError {
                 guard let self, self.generation == ticket, !self.ending else { return }
                 missed = self.inputStatus == "No input" ? missed + 1 : 0
                 if missed >= 6 {
-                    self.fail("No microphone audio. Select a working microphone in System Settings → Sound → Input, then restart Live.")
+                    let callback = self.completion
+                    self.cancel()
+                    callback?(.failure(InputStall()))
                     return
                 }
             }
@@ -245,7 +251,7 @@ struct Silence: LocalizedError {
         }
     }
     private func stopAudio() {
-        if let audio { audio.stop(); audio.inputNode.removeTap(onBus:0) }
+        if let audio { audio.stop(); audio.inputNode.removeTap(onBus:0); audio.reset() }
         audio = nil
     }
     func finish() {

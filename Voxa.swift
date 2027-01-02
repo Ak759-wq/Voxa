@@ -6,7 +6,7 @@ import AVFoundation
 @main @MainActor struct Voxa: App {
     @StateObject private var session = Session()
     var body: some Scene {
-        Window("VOXA 0.7.5",id:"main") {
+        Window("VOXA 0.7.6",id:"main") {
             Panel(session:session)
                 .frame(minWidth:session.compact ? 448 : 640,idealWidth:session.compact ? 470 : 740,minHeight:session.compact ? 120 : 565,idealHeight:session.compact ? 124 : 780)
                 .background(FloatingStyle(compact:session.compact,session:session))
@@ -68,6 +68,8 @@ import AVFoundation
     @Published var listening = false
     @Published var live = false
     @Published var directLive = false
+    @Published var pendingSend: WhatsAppDraft?
+    var reconnectAt: TimeInterval = 0
     var speechRetry = SpeechRetry()
     var linkSource = ""
     var nextCommand = NextCommand()
@@ -180,6 +182,7 @@ import AVFoundation
         phase = "Ready"; status = "Voice cancelled"
     }
     func stop() {
+        pendingSend = nil
         cancelVoice()
         appContext = AppContext()
         browserContext = BrowserContext()
@@ -775,6 +778,15 @@ import AVFoundation
             Button("Send text once") { session.textReview = nil; sendText(text) }
         } message: { text in
             Text(verbatim:[text, address, session.model, session.free ? "Free only" : "Charges may apply.", "No screenshot or audio. Proposed actions need review."].joined(separator:"\n"))
+        }
+        .alert("Send this WhatsApp message?",isPresented:Binding(get:{ session.pendingSend != nil },set:{ if !$0 { session.pendingSend = nil } }),presenting:session.pendingSend) { draft in
+            Button("Keep draft",role:.cancel) { session.status = "Kept in WhatsApp." }
+            Button("Send") {
+                session.pendingSend = nil
+                session.run("Sending WhatsApp message") { try await draft.send() }
+            }
+        } message: { draft in
+            Text(verbatim:draft.request.name + "\n" + draft.request.body)
         }
         .alert("Review app actions",isPresented:Binding(get:{ session.planReview != nil },set:{ if !$0 { session.planReview = nil } }),presenting:session.planReview) { plan in
             Button("Cancel",role:.cancel) { session.status = "Plan cancelled." }

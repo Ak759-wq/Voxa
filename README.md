@@ -19,7 +19,7 @@ Voxa is a Swift desktop assistant with a floating command bar. It can open apps,
 | Start live | Speak commands directly. Echo reduction is configurable. On supported macOS 26 systems, the first run can download on-device language assets. |
 | Direct live | Speak without a wake phrase. This mode uses Apple Speech and skips echo processing. Other voices and videos can trigger actions. Apple online recognition requires opt-in and may send audio to Apple. |
 
-The bar reports **Waiting for mic** when audio buffers stop, **Quiet** for low signal and **Sound** for activity. Sound alone does not identify a speaker or confirm transcription. If you get sound without words, compare **Test microphone** with **Test Direct live speech**. Check the selected language and read the speech error shown in Settings. Live retries a stalled microphone once before reporting an input failure.
+The bar reports **Waiting for mic** when audio buffers stop, **Quiet** for low signal and **Sound** for activity. Sound alone does not identify a speaker or confirm transcription. If you get sound without words, compare **Test microphone** with **Test Direct live speech**. Check the selected language and read the speech error shown in Settings. Live rebuilds a stalled microphone stream up to three times with increasing delays. A recognized command resets the retry count.
 
 ## Screen and browser commands
 
@@ -27,7 +27,11 @@ Leave the window picker empty and bring the target app forward. Grant Screen Rec
 
 For YouTube, try “Open YouTube”, “Search NASA spacewalk” and “Play the first video”. Chrome may request Automation access. Playback depends on the active tab and exposed controls. The optional [Chrome integration](Bridge/Enable.command) requires the source checkout. Run bash Check-YouTube.command for diagnostics.
 
-For a WhatsApp draft, turn on Live dictation, choose Guide, focus the destination field and say “Type” followed by one line. Check the draft before sending.
+## Messaging
+
+Allow Accessibility for Voxa. In the WhatsApp Mac app use the Chats view with the sidebar visible. Try “Message Alex Kim on WhatsApp saying I am on my way” to draft, or “Send a WhatsApp message to Alex Kim saying I am on my way” to review and send. Check the name and message before clicking Send. Voxa checks the name, composer and draft again. The automation depends on an English interface with accessible controls. If lookup fails, open the intended chat manually.
+
+For focused dictation in Antigravity or WhatsApp, enable Live dictation in Voice settings, choose Guide, clear the window selection, start Live and click the message box. Say “Type summarize the current project”. Voxa inserts a draft without pressing Return. Use a regular editable chat field. Secure fields and terminal inputs are unsuitable.
 
 ## Local vision agent
 

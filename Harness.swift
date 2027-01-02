@@ -239,6 +239,15 @@ struct LiveSegments {
 
 struct SpeechRetry {
     private var previous:TimeInterval?
+    private var stalls = 0
+    private var lastStall: TimeInterval?
+    mutating func reconnectDelay(now: TimeInterval) -> Int? {
+        if let lastStall, now - lastStall > 30 { stalls = 0 }
+        lastStall = now
+        guard stalls < 3 else { return nil }
+        defer { stalls += 1 }
+        return [450,1000,2000][stalls]
+    }
     mutating func allow(started:Bool, now:TimeInterval) -> Bool {
         guard started else { return false }
         if let previous, now - previous < 30 { return false }
