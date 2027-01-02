@@ -1,53 +1,38 @@
-# Voxa · Voice control for macOS
+# Voxa
 
-Voxa is a Swift desktop assistant with a floating command bar. It can open apps, follow a browser search, locate visible text and use an optional local vision model to navigate the front window.
+A voice and keyboard assistant for macOS. Give Voxa a task, see what happened, and continue from the floating bar. The mic starts a Live session without a wake phrase.
 
-[Download the latest Apple silicon build](https://github.com/Ak759-wq/Voxa/releases/latest) · [Demo guide](DEMO.md)
+[Download for Apple silicon](https://github.com/Ak759-wq/Voxa/releases/latest) · [Try a short demo](DEMO.md)
 
-## Start with a short test
+## Start here
 
-1. On macOS 14 or later, unpack Voxa-macOS.zip, move Voxa.app into Applications and open it. Releases are ad-hoc signed. macOS may require approval under Privacy & Security → Open Anyway.
-2. Type **Open Calculator** on Home and click **Run** to check command execution.
-3. In Settings, choose your speech language and click **Test Direct live speech**. Allow Microphone and Speech Recognition. Say **Open Calculator**. The test displays the transcript and skips execution.
-4. Wear headphones, click **Direct live** on Home and say **Open Calculator**. Wait for Listening, then say **Open TextEdit**. Click **End live** to stop.
+1. Quit older copies. On macOS 14 or later, unzip the release and put Voxa.app in Applications. The community build is ad hoc signed and has no Apple notarization. If Gatekeeper blocks it, review the source or build locally before deciding whether to approve it in Privacy & Security.
+2. Type **Open Calculator** and press Return. This works without an API key.
+3. Click the microphone and grant microphone access. Say **Open TextEdit**, then pause. Live keeps listening until you end it, expand the bar or close the window. Use headphones because other voices can trigger actions.
+4. To dictate, enable **Settings → Voice → Allow typing into the focused field**. Click an editable field, then say **Type hello from Voxa**. Check the result. The command leaves Return untouched.
 
-## Voice modes
+The English Live engine uses bundled Whisper tiny.en. Audio is processed on the Mac in temporary files removed after each turn. The engine waits for a pause of roughly 0.6 seconds and supports short commands up to 25 seconds. Loud background noise, accents and quiet input can affect recognition. Apple Speech is available for Hindi, one-shot dictation and fallback. Online Apple recognition is optional. The voice settings include a mic test and a separate Apple Speech test.
 
-| Mode | How to use it |
-| --- | --- |
-| Talk once | Speak one command. Turn off Run after I pause to edit the transcript first. |
-| Start live | Speak commands directly. Echo reduction is configurable. On supported macOS 26 systems, the first run can download on-device language assets. |
-| Direct live | Speak without a wake phrase. This mode uses Apple Speech and skips echo processing. Other voices and videos can trigger actions. Apple online recognition requires opt-in and may send audio to Apple. |
+## Choose how much access to give
 
-The bar reports **Waiting for mic** when audio buffers stop, **Quiet** for low signal and **Sound** for activity. Sound alone does not identify a speaker or confirm transcription. If you get sound without words, compare **Test microphone** with **Test Direct live speech**. Check the selected language and read the speech error shown in Settings. Live rebuilds a stalled microphone stream up to three times with increasing delays. A recognized command resets the retry count.
+- **Common tasks** use native routes for opening apps, browser navigation, Settings and dictation. Screen Recording is for window inspection. Accessibility is needed for supported controls and typing. Chrome may request Automation access.
+- **AI planning** uses Ollama by default. Install [Ollama](https://ollama.com), run `ollama pull qwen2.5vl:3b` and check **Settings → Model & API key**. The download is separate and uses additional disk space. Recent local results inform follow-ups. Stop clears that context. No language model server is bundled.
+- **Screen navigation** requires an installed local vision model and Execute mode. Try **Agent find the Privacy & Security section** with System Settings in front. Voxa reads the front window on demand, checks for changes and stops on repeated failures or a changed window. The navigation tools cover scrolling, highlighting and supported controls. They cannot automate every interface.
+- **Cloud options** include OpenRouter, Gemini and a compatible HTTPS endpoint. Review what leaves the Mac before sending. Cloud planning uses text. Sharing a window image is a separate action. Free-only mode restricts providers and model choices. Provider limits still apply.
+- **WhatsApp** needs a unique chat and a verifiable message field. Sending requires a separate review. Some editors, including custom IDE panels, expose limited Accessibility information. Voxa can decline to type when it cannot verify the target.
 
-## Screen and browser commands
+Stop with **Option–Command–period** when the shortcut is registered. Stopping cannot undo actions already dispatched.
 
-Leave the window picker empty and bring the target app forward. Grant Screen Recording for capture and Accessibility for desktop actions. Try “Check screen”, “Scroll down” and “Point to Downloads”. Guide highlights controls. Execute can press supported navigation controls after checking their role, name and window.
+## Build and check
 
-For YouTube, try “Open YouTube”, “Search NASA spacewalk” and “Play the first video”. Chrome may request Automation access. Playback depends on the active tab and exposed controls. The optional [Chrome integration](Bridge/Enable.command) requires the source checkout. Run bash Check-YouTube.command for diagnostics.
+Use current Apple Command Line Tools and CMake. Run these commands from the source folder.
 
-## Messaging
-
-Allow Accessibility for Voxa. In the WhatsApp Mac app use the Chats view with the sidebar visible. Try “Message Alex Kim on WhatsApp saying I am on my way” to draft, or “Send a WhatsApp message to Alex Kim saying I am on my way” to review and send. Check the name and message before clicking Send. Voxa checks the name, composer and draft again. The automation depends on an English interface with accessible controls. If lookup fails, open the intended chat manually.
-
-For focused dictation in Antigravity or WhatsApp, enable Live dictation in Voice settings, choose Guide, clear the window selection, start Live and click the message box. Say “Type summarize the current project”. Voxa inserts a draft without pressing Return. Use a regular editable chat field. Secure fields and terminal inputs are unsuitable.
-
-## Local vision agent
-
-Install Ollama, run `ollama pull qwen2.5vl:3b`, and select that installed vision model under Ollama in Settings. Choose Execute, keep the window picker empty and bring the target window forward. Try “Agent find the Downloads section”. Voxa captures the front window and sends it to local Ollama. It can answer, point, scroll and press supported navigation controls. It checks the screen again after actions and stops after three actions or a focus change.
-
-Enable **Use local vision for unmatched live requests** to try the same flow for unrecognized questions without saying “Agent”. This is off by default. Built-in commands take priority. Explicit Ask AI requests use the configured model and review flow. Keep private content out of the target window.
-
-## Build and test
-
-Use Xcode 26 or later for the modern speech engine. From the repository root run the following commands on a Mac.
-
-```bash
+```sh
+bash SpeechBuild.sh
 bash Build.command --check
-bash Build.command
+bash Build.command --upgrade
 ```
 
-The local install goes into ~/Applications. Quit Voxa before running `bash Build.command --upgrade` to replace that copy.
+The speech script builds pinned whisper.cpp and downloads the English model and licenses. Without that step a clean source build uses Apple Speech. The upgrade script installs in ~/Applications and retains a backup of the previous build. A changed signature can require granting permissions again.
 
-On a macOS 26 test desktop, `bash Build.command --smoke` checks generated four-channel audio and opens Calculator and TextEdit using simulated final transcripts. Physical microphone capture and transcription require the in-app test.
+The macOS workflow type-checks the app, runs logic tests, builds the bundle, and runs a smoke test. The smoke test opens Calculator and TextEdit using simulated turns and interruptions. It also checks audio conversion and bundled transcription with synthesized speech when built with Whisper. These checks cannot measure real microphone accuracy or certify third-party app behavior.

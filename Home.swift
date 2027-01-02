@@ -132,6 +132,7 @@ extension Panel {
         let modern = useLocal && !direct
         if direct { session.status = "Allow Microphone and Speech Recognition for Direct live." }
         let whisper = session.live && !direct && preferWhisper && language.hasPrefix("en") && Whisper.available
+        if whisper { session.status = "Starting offline Whisper…" }
         let handler: ((String)->Void)? = session.live && (modern || whisper) ? { transcript in
             receiveLive(transcript)
         } : nil
@@ -232,7 +233,7 @@ extension Panel {
 
     func runPlan(_ plan:AppPlan) {
         session.planReview = nil
-        session.run("App controls") {
+        session.run("App controls",rememberResult:true) {
             return try await plan.run(progress:{ index,step in
                 session.phase = "Step \(index)/\(plan.steps.count)"
                 session.status = step.label
@@ -351,7 +352,7 @@ extension Panel {
     func openSite(_ destination:WebLaunch) {
         let play = PlaybackControl.requested(session.question) || session.question.lowercased().contains("resume")
         session.clear()
-        session.run("Opening " + destination.site) {
+        session.run("Opening " + destination.site,rememberResult:true) {
             let workspace = NSWorkspace.shared
             try Task.checkCancellation()
             let path:URL
@@ -435,7 +436,7 @@ extension Panel {
             return
         }
         let running = NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL }
-        session.run("Finding " + name) {
+        session.run("Finding " + name,rememberResult:true) {
             let apps:[URL]
             do {
                 apps = try await Deadline<[URL]>.run(.seconds(6),message:"App search timed out. Try Match app.") {
@@ -461,7 +462,7 @@ extension Panel {
     }
 
     func launchInstalled(_ url:URL) {
-        session.run("Opening app") { try await activateInstalled(url) }
+        session.run("Opening app",rememberResult:true) { try await activateInstalled(url) }
     }
 
     func activateInstalled(_ url:URL) async throws -> String {
@@ -562,7 +563,7 @@ extension Panel {
                 return
             case .pane(let pane):
                 session.clear()
-                session.run("Opening " + pane.title) {
+                session.run("Opening " + pane.title,rememberResult:true) {
                     try Task.checkCancellation()
                     guard NSWorkspace.shared.open(pane.url) else { throw Issue("macOS did not accept that Settings link.") }
                     let stamp = ProcessInfo.processInfo.systemUptime
@@ -593,7 +594,7 @@ extension Panel {
             session.status = "Unsupported app command. Try Open Calculator or Hide WhatsApp."
         case .pointer:
             session.pointer.locate()
-            session.status = "Small indigo pointer at your mouse position · No click sent"
+            session.status = "Mint pointer at your mouse position · No click sent"
         case .stop: session.stop()
         case .settings: session.compact = false; session.settings = true
         case .agenda(let topic):
@@ -696,7 +697,7 @@ extension Panel {
             Toggle("Allow longer pauses",isOn:$longPauses)
             Toggle("Reduce speaker echo",isOn:$reduceEcho)
             Text("Use headphones to prevent videos and nearby voices from triggering commands.").font(.caption).foregroundStyle(.secondary)
-            TextField("Vocabulary hints, separated by commas",text:$voiceTerms)
+            TextField("Apple Speech hints, separated by commas",text:$voiceTerms)
             Divider()
             SectionTitle("Actions","cursorarrow")
             Toggle("Plan unfamiliar Live requests with AI",isOn:$autoAgent)

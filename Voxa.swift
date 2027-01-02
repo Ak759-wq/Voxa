@@ -213,8 +213,9 @@ import AVFoundation
         windows = []; selected = 0; question = ""; key = ""
         phase = "Stopped"; status = "Stopped · Already dispatched actions may have completed."
     }
-    func run(_ label: String, after: (@MainActor () -> Void)? = nil, _ work: @escaping @MainActor () async throws -> String) {
+    func run(_ label: String, rememberResult: Bool = false, after: (@MainActor () -> Void)? = nil, _ work: @escaping @MainActor () async throws -> String) {
         guard !busy else { return }
+        let originalGoal = question
         busy = true; phase = label; status = label + "…"
         task = Task { @MainActor in
             var success = false
@@ -228,6 +229,9 @@ import AVFoundation
                 let result = try await work()
                 try Task.checkCancellation()
                 status = result; phase = listening ? "Listening" : "Ready"; success = true
+                if service == .local && !originalGoal.isEmpty && rememberResult {
+                    remember(originalGoal,result)
+                }
                 history.insert(label + " · " + result + String(format:" · %.2fs",-start.timeIntervalSinceNow),at:0)
             } catch {
                 if !Task.isCancelled {
@@ -659,7 +663,7 @@ import AVFoundation
             Picker("Mode",selection:modeSelection) {
                 ForEach(Mode.allCases,id:\.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented).labelsHidden()
-            if session.mode == .execute {
+            if session.mode == .execute && session.agendaOpen {
                 DisclosureGroup("Local workflow · Create a meeting agenda",isExpanded:$session.agendaOpen) {
                     VStack(alignment:.leading,spacing:12) {
                         TextField("Meeting topic",text:topicText).textFieldStyle(.roundedBorder)

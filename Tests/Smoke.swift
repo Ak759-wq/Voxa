@@ -64,6 +64,17 @@ import AudioToolbox
         print("Four-channel PCM retained sound in both speech paths")
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
+            if let file = ProcessInfo.processInfo.environment["VOXA_AUDIO_TEST"] {
+                do {
+                    precondition(Whisper.available)
+                    let audio = try AVAudioFile(forReading:URL(fileURLWithPath:file),commonFormat:.pcmFormatInt16,interleaved:false)
+                    let samples = AVAudioPCMBuffer(pcmFormat:audio.processingFormat,frameCapacity:AVAudioFrameCount(audio.length))!
+                    try audio.read(into:samples)
+                    let words = try await Whisper().transcribe(Array(UnsafeBufferPointer(start:samples.int16ChannelData![0],count:Int(samples.frameLength))))
+                    print("Bundled Whisper heard",words)
+                    guard words.localizedCaseInsensitiveContains("calculator") else { exit(1) }
+                } catch { print(error); exit(1) }
+            }
             Panel(session: session).startLive()
             var lastStatus = ""
             for _ in 0..<250 {

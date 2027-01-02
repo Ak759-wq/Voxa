@@ -10,7 +10,16 @@ if [ "${1:-}" = "--smoke" ]; then
   smoke_dir="$(mktemp -d)"
   trap 'rm -rf -- "$smoke_dir"' EXIT
   xcrun swiftc -D VOXA_SMOKE -swift-version 5 -parse-as-library "${sources[@]}" Tests/Smoke.swift -o "$smoke_dir/VoxaSmoke"
-  "$smoke_dir/VoxaSmoke"
+  if [[ -f .speech/ggml-tiny.en.bin && -x "$HOME/Applications/Voxa.app/Contents/MacOS/whisper-cli" ]]; then
+    ditto "$HOME/Applications/Voxa.app" "$smoke_dir/Voxa.app"
+    cp "$smoke_dir/VoxaSmoke" "$smoke_dir/Voxa.app/Contents/MacOS/Voxa"
+    codesign --force --sign - "$smoke_dir/Voxa.app"
+    say -o "$smoke_dir/command.aiff" "Open Calculator"
+    afconvert -f WAVE -d LEI16@16000 -c 1 "$smoke_dir/command.aiff" "$smoke_dir/command.wav"
+    VOXA_AUDIO_TEST="$smoke_dir/command.wav" "$smoke_dir/Voxa.app/Contents/MacOS/Voxa"
+  else
+    "$smoke_dir/VoxaSmoke"
+  fi
   exit 0
 fi
 if [ "${1:-}" = "--check" ]; then

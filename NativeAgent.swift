@@ -163,7 +163,7 @@ extension Panel {
                     session.pointer.show(point,target:target)
                     guard case .press = action else { return "Found the label in " + name + "." }
                     guard execute else { return "Guide highlighted the label. Switch to Execute to press supported navigation controls." }
-                    guard turn < budget, lastPress != ScreenTask.key(label) else { return "Stopped before repeating a press or exceeding three actions." }
+                    guard turn < budget, lastPress != ScreenTask.key(label) else { return "Stopped before repeating a press or exceeding the action limit." }
                     do { try FrontWindow.press(target,at:point,label:label) }
                     catch {
                         if case .goal = task {
