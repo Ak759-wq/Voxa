@@ -7,11 +7,20 @@ import AudioToolbox
 @MainActor enum Smoke {
     static var started = false
     static var turn = 0
+    static var interruptions = 0
     static let commands = ["Open Calculator", "Open TextEdit"]
 
     static func simulate(ready: (Bool) -> Void, partial: @escaping (String) -> Void,
                          done: @escaping (Result<String,Error>) -> Void) {
         ready(true)
+        if turn == 1 && interruptions < 2 {
+            interruptions += 1
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                done(.failure(InputStall()))
+            }
+            return
+        }
         guard turn < commands.count else { return }
         let command = commands[turn]
         turn += 1
@@ -65,6 +74,8 @@ import AudioToolbox
                 }
                 if session.history.filter({ $0.hasPrefix("Verified · ") }).count >= 2,
                    session.live, session.listening, !session.busy {
+                    precondition(interruptions == 2)
+                    print("Recovered twice between commands")
                     print("Both native launches verified and listening resumed")
                     exit(0)
                 }

@@ -151,7 +151,7 @@ import ApplicationServices
 
 // Live dictation. Only WhatsApp can receive focus-checked Unicode events.
 @MainActor enum FocusedDictation {
-    static func insert(_ text:String, target:pid_t) async throws -> String {
+    static func insert(_ text:String, target:pid_t, expectedField:AXUIElement? = nil) async throws -> String {
         guard AXIsProcessTrusted() else { throw Issue("Allow Accessibility for Voxa to insert text.") }
         guard let app = NSWorkspace.shared.frontmostApplication, app.isActive,
               app.processIdentifier == target, app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
@@ -165,6 +165,11 @@ import ApplicationServices
         }
         let unavailable = Issue("Click the message box or a regular editable field. Leave the caret there.")
         guard let field = DesktopAction.element(owner,"AXFocusedUIElement") else { throw unavailable }
+        if let expectedField {
+            guard CFEqual(field,expectedField), (Training.attribute(field,"AXValue") as? String) == "" else {
+                throw Issue("WhatsApp composer changed. Draft cancelled.")
+            }
+        }
         AXUIElementSetMessagingTimeout(field,0.2)
         func attr(_ name:String) -> CFTypeRef? { Training.attribute(field,name) }
         var pid:pid_t = 0
@@ -358,7 +363,7 @@ import ApplicationServices
               let focused = DesktopAction.element(owner,"AXFocusedUIElement"), CFEqual(focused,field) else {
             throw Issue("Check for an existing draft or click the empty WhatsApp composer.")
         }
-        _ = try await FocusedDictation.insert(request.body,target:app.processIdentifier)
+        _ = try await FocusedDictation.insert(request.body,target:app.processIdentifier,expectedField:field)
         try check(app,window)
         guard string(field,"AXValue") == request.body else { throw Issue("Check the WhatsApp draft before repeating. Nothing sent.") }
         return Self(request:request,app:app,window:window,field:field,created:ProcessInfo.processInfo.systemUptime)
