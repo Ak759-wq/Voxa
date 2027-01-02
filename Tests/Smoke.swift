@@ -75,7 +75,7 @@ import AudioToolbox
                     guard words.localizedCaseInsensitiveContains("calculator") else { exit(1) }
                 } catch { print(error); exit(1) }
             }
-            func preview(_ name:String) {
+            @MainActor func preview(_ name:String) {
                 guard let path = ProcessInfo.processInfo.environment["VOXA_PREVIEW"],
                       let view = session.mainWindow?.contentView,
                       let image = view.bitmapImageRepForCachingDisplay(in:view.bounds) else { return }
